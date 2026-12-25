@@ -1,0 +1,780 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import type { Attempt, Theme } from '../src/api/quizApi';
+import { routes } from '../src/routes';
+import { saveAttempt } from '../src/lib/attempts';
+import { makeStore } from '../src/store';
+import { json, mockApi } from './api-mock';
+
+const COVER = {
+  code: 'AB3X9K',
+  title: 'Fire safety drill',
+  description: 'What to do when the alarm goes off.',
+  companyName: 'Acme',
+  questionCount: 3,
+  maxScore: 3,
+  timeLimitSeconds: 180,
+  passPercent: null as number | null,
+  theme: 'form' as Theme,
+};
+
+function sheet(overrides: Partial<Attempt> = {}): Attempt {
+  const now = Date.now();
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    participantName: 'Pat',
+    quiz: { title: COVER.title, companyName: 'Acme', code: COVER.code, theme: 'form' },
+    startedAt: new Date(now).toISOString(),
+    deadlineAt: new Date(now + 180_000).toISOString(),
+    serverTime: new Date(now).toISOString(),
+    receivedAt: now,
+    finished: false,
+    finishedAt: null,
+    endedBy: null,
+    score: 0,
+    maxScore: 3,
+    passPercent: null,
+    passed: null,
+    questions: [
+      {
+        id: 'q1',
+        position: 0,
+        type: 'single',
+        prompt: 'Which extinguisher is safe on an electrical fire?',
+        points: 1,
+        options: [
+          { id: 'o1', text: 'Water' },
+          { id: 'o2', text: 'CO₂' },
+        ],
+        answer: null,
+      },
+      {
+        id: 'q2',
+        position: 1,
+        type: 'multiple',
+        prompt: 'Where must nothing be left?',
+        points: 1,
+        options: [
+          { id: 'o1', text: 'Escape routes' },
+          { id: 'o2', text: 'Fire doors' },
+          { id: 'o3', text: 'Your locker' },
+        ],
+        answer: null,
+      },
+      {
+        id: 'q3',
+        position: 2,
+        type: 'text',
+        prompt: 'Emergency number in the EU?',
+        points: 1,
+        options: [],
+        answer: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <Provider store={makeStore()}>
+      <RouterProvider router={router} />
+    </Provider>,
+  );
+  return router;
+}
+
+describe('joining', () => {
+  it('opens the cover from a code typed with a dash', async () => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, COVER) });
+    const router = renderAt('/');
+    await userEvent.type(screen.getByLabelText('Quiz code'), 'ab3-x9k');
+    await userEvent.click(screen.getByRole('button', { name: 'Open the quiz' }));
+    expect(router.state.location.pathname).toBe('/q/AB3X9K');
+    expect(await screen.findByRole('heading', { name: 'Fire safety drill' })).toBeInTheDocument();
+    expect(screen.getByText('3 min')).toBeInTheDocument();
+  });
+
+  it('asks for the full code before leaving the page', async () => {
+    mockApi({});
+    const router = renderAt('/');
+    await userEvent.type(screen.getByLabelText('Quiz code'), 'AB3');
+    await userEvent.click(screen.getByRole('button', { name: 'Open the quiz' }));
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.getByText('The code has 6 letters and digits.')).toBeInTheDocument();
+  });
+
+  it('explains a closed quiz', async () => {
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () =>
+        json(410, { error: { code: 'quiz_closed', message: 'This quiz is closed.' } }),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('heading', { name: 'This quiz is closed' })).toBeInTheDocument();
+    // The logo link is named by what it shows plus where it goes.
+    expect(screen.getByRole('link', { name: /^ZDUNO, ?join a quiz$/ })).toHaveAttribute('href', '/');
+  });
+
+  it('starts an attempt with a name and remembers its token', async () => {
+    const attempt = sheet();
+    const calls = mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      'POST /api/public/quizzes/AB3X9K/attempts': () => json(201, { token: 't'.repeat(43), attempt }),
+    });
+    const router = renderAt('/q/AB3X9K');
+    await userEvent.click(await screen.findByRole('button', { name: 'Start the quiz' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter your name so the organizer can find your result.',
+    );
+
+    await userEvent.type(screen.getByLabelText('Your name'), '  Pat ');
+    await userEvent.click(screen.getByRole('button', { name: 'Start the quiz' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/a/${attempt.id}`));
+    const start = calls.find((c) => c.method === 'POST');
+    expect(await start?.json()).toEqual({ name: 'Pat' });
+    expect(JSON.parse(window.localStorage.getItem('zduno.attempts') ?? '[]')[0]).toMatchObject({
+      attemptId: attempt.id,
+      code: 'AB3X9K',
+    });
+    expect(await screen.findByRole('heading', { name: /electrical fire/ })).toBeInTheDocument();
+  });
+});
+
+describe('a quiz with a pass mark', () => {
+  it('names the pass mark on the cover', async () => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, { ...COVER, passPercent: 80 }) });
+    renderAt('/q/AB3X9K');
+    const mark = await screen.findByText('Pass mark');
+    expect(mark.nextElementSibling).toHaveTextContent('80%');
+  });
+
+  it.each([
+    [true, 'Passed', 'The pass mark is 80% of the points.'],
+    [false, 'Not passed this time', 'The pass mark is 80% of the points. You can take the quiz again.'],
+  ])('shows the server’s verdict (passed: %s)', async (passed, heading, note) => {
+    const done = sheet({
+      finished: true,
+      endedBy: 'handed_in',
+      score: passed ? 3 : 1,
+      passPercent: 80,
+      passed,
+    });
+    done.finishedAt = new Date(Date.parse(done.startedAt) + 30_000).toISOString();
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
+    renderAt(`/a/${done.id}`);
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(note)).toBeInTheDocument();
+    const again = screen.queryByRole('link', { name: 'Take the quiz again' });
+    if (passed) expect(again).not.toBeInTheDocument();
+    else expect(again).toHaveAttribute('href', '/q/AB3X9K');
+  });
+});
+
+describe('why a sheet ended', () => {
+  // Every sheet here ends exactly at its deadline, so only the server's word tells them apart.
+  it.each([
+    ['handed_in', 'Handed in after 3 min.'],
+    ['time_up', 'Time ran out.'],
+    ['closed', 'The organizer closed the quiz before you handed it in.'],
+  ] as const)('says so as the server recorded it (%s)', async (endedBy, line) => {
+    const done = sheet({ finished: true, endedBy, score: 1 });
+    done.finishedAt = done.deadlineAt;
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
+    renderAt(`/a/${done.id}`);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+});
+
+describe('coming back to the cover', () => {
+  const save = (attempt: Attempt) =>
+    saveAttempt({ attemptId: attempt.id, token: 't'.repeat(43), code: 'AB3X9K', name: 'Pat' });
+
+  it('puts continuing an open sheet first', async () => {
+    const attempt = sheet({
+      questions: sheet().questions.map((q, i) =>
+        i === 0 ? { ...q, answer: { response: ['o2'], correct: true } } : q,
+      ),
+    });
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByText('Your sheet is still open')).toBeInTheDocument();
+    expect(screen.getByText(/Pat, 1 of 3 answered, 3 min left\./)).toBeInTheDocument();
+    const resume = screen.getByRole('link', { name: 'Continue my sheet' });
+    expect(resume).toHaveAttribute('href', `/a/${attempt.id}`);
+    expect(resume).toHaveClass('btn-primary');
+    const again = screen.getByRole('button', { name: 'Start a new sheet' });
+    expect(again).toHaveClass('btn-secondary');
+    expect(screen.getByText(/the organizer sees both/)).toBeInTheDocument();
+  });
+
+  it('sends to the grade of a sheet whose time ran out', async () => {
+    // The deadline has passed, but the server's grace period has not closed the sheet yet.
+    const now = Date.now();
+    const attempt = sheet({
+      deadlineAt: new Date(now - 1_000).toISOString(),
+      serverTime: new Date(now).toISOString(),
+    });
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByText('Your time is up')).toBeInTheDocument();
+    expect(screen.getByText(/Pat, 0 of 3 answered\. Open the sheet to see your grade\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See my grade' })).toHaveAttribute('href', `/a/${attempt.id}`);
+    expect(screen.getByRole('button', { name: 'Take the quiz again' })).toHaveClass('btn-primary');
+    expect(screen.queryByText(/the organizer sees both/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['handed_in', 'You handed in this quiz as Pat: 2 of 3 points.'],
+    ['time_up', 'Time ran out on your sheet as Pat: 2 of 3 points.'],
+  ] as const)('offers the grade of a sheet already ended (%s)', async (endedBy, line) => {
+    const attempt = sheet({
+      finished: true,
+      finishedAt: new Date().toISOString(),
+      endedBy,
+      score: 2,
+    });
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See my result' })).toHaveAttribute('href', `/a/${attempt.id}`);
+    expect(screen.getByRole('button', { name: 'Take the quiz again' })).toHaveClass('btn-primary');
+  });
+
+  it('lets the next person on a shared device forget the earlier sheet', async () => {
+    const attempt = sheet();
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByText('Your sheet is still open')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Not you? Forget this sheet' }));
+    expect(screen.queryByText('Your sheet is still open')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Continue my sheet' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('zduno.attempts')).toBe('[]');
+    expect(screen.getByRole('button', { name: 'Start the quiz' })).toHaveClass('btn-primary');
+    expect(screen.getByLabelText('Your name')).toHaveFocus();
+  });
+
+  it('offers to forget a finished sheet too', async () => {
+    const attempt = sheet({ finished: true, finishedAt: new Date().toISOString(), endedBy: 'handed_in' });
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('link', { name: 'See my result' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Not you? Forget this sheet' }));
+    expect(screen.queryByRole('link', { name: 'See my result' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/You handed in this quiz/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start the quiz' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('zduno.attempts')).toBe('[]');
+  });
+
+  it('forgets a sheet the organizer removed', async () => {
+    const attempt = sheet();
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () =>
+        json(404, { error: { code: 'not_found', message: 'Attempt not found.' } }),
+    });
+    renderAt('/q/AB3X9K');
+    await waitFor(() => expect(window.localStorage.getItem('zduno.attempts')).toBe('[]'));
+    expect(screen.getByRole('button', { name: 'Start the quiz' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /my sheet|my result/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('the answer sheet', () => {
+  it('marks an answer, shows the grade, and hands in with blanks after a confirmation', async () => {
+    const attempt = sheet();
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: () =>
+        json(200, { questionId: 'q1', correct: true, pointsAwarded: 1, score: 1 }),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        const done = sheet({ finished: true, endedBy: 'handed_in', score: 1 });
+        done.finishedAt = new Date(Date.parse(done.startedAt) + 41_000).toISOString();
+        done.questions[0]!.answer = { response: ['o2'], correct: true };
+        return json(200, done);
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Answer sheet: Fire safety drill' }),
+    ).toBeInTheDocument();
+    const mark = within(first).getByRole('button', { name: 'Mark answer' });
+    expect(mark).toBeDisabled();
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(mark);
+
+    const correct = await within(first).findByRole('img', { name: 'Correct' });
+    // Mark answer is gone; keyboard focus stays in this question, on its grade.
+    expect(correct.closest('[tabindex="-1"]')).toHaveFocus();
+    expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeDisabled();
+    const answer = calls.find((c) => c.url.endsWith('/answers'))!;
+    expect(answer.headers.get('x-attempt-token')).toBe('secret-token-of-this-attempt');
+    expect(await answer.json()).toEqual({ questionId: 'q1', response: ['o2'] });
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
+    expect(screen.getByText(/2 questions are still blank/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
+
+    expect(await screen.findByLabelText('Score 1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worth another look' })).toBeInTheDocument();
+    expect(screen.getByText('Handed in after 41 s.')).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'No answer' })).toHaveLength(2);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Your result: Fire safety drill' }),
+    ).toBeInTheDocument();
+  });
+
+  it('warns about a choice that was made but never marked', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt(`/a/${attempt.id}`);
+
+    const second = (await screen.findByRole('heading', { name: /nothing be left/ })).closest('li')!;
+    const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+    await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '112');
+
+    // Leaving the page would lose them: the browser asks first.
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
+    expect(
+      screen.getByText(
+        '2 answers are chosen but not marked: press Mark answer, or they count as blank. One more question is blank.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep answering' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show me' }));
+    expect(within(second).getByRole('button', { name: 'Mark answer' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Hand in the sheet' })).toBeInTheDocument();
+    expect(calls.some((call) => call.url.endsWith('/finish'))).toBe(false);
+
+    // Clearing a choice takes it off the list.
+    await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await userEvent.clear(within(third).getByRole('textbox', { name: 'Your answer' }));
+    const calm = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(calm);
+    expect(calm.defaultPrevented).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
+    expect(screen.getByText(/3 questions are still blank/)).toBeInTheDocument();
+  });
+
+  it('keeps the sheet on screen when the connection drops while marking', async () => {
+    const attempt = sheet();
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(within(first).getByRole('button', { name: 'Mark answer' }));
+
+    expect(await within(first).findByRole('alert')).toHaveTextContent('No connection to ZDUNO');
+    // The choice is kept, so pressing Mark answer again is enough once the network is back;
+    // focus is already on that button.
+    expect(within(first).getByRole('button', { name: 'Mark answer' })).toHaveFocus();
+    expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeChecked();
+    expect(screen.queryByRole('heading', { name: 'Could not load your sheet' })).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+
+  it('says when the device is offline', async () => {
+    const attempt = sheet();
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    mockApi({ [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt) });
+    renderAt(`/a/${attempt.id}`);
+    await screen.findByRole('heading', { name: /electrical fire/ });
+
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.getByText(/You are offline/)).toBeInTheDocument();
+    online.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument();
+    online.mockRestore();
+  });
+
+  it('offers to try again when the sheet cannot be loaded', async () => {
+    const attempt = sheet();
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    let reachable = false;
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => {
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return json(200, attempt);
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'Could not load your sheet' })).toBeInTheDocument();
+    reachable = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: /electrical fire/ })).toBeInTheDocument();
+  });
+
+  it('refuses to open a sheet this browser did not start', async () => {
+    mockApi({});
+    renderAt('/a/22222222-2222-4222-8222-222222222222');
+    expect(
+      await screen.findByRole('heading', { name: 'This sheet is not on this device' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Enter the quiz code again to start a new sheet\./)).toBeInTheDocument();
+  });
+
+  it('forgets a sheet the server no longer has', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'stale-token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () =>
+        json(404, { error: { code: 'not_found', message: 'Attempt not found.' } }),
+    });
+    renderAt(`/a/${attempt.id}`);
+    expect(
+      await screen.findByRole('heading', { name: 'This sheet is no longer available' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(window.localStorage.getItem('zduno.attempts')).toBe('[]'));
+  });
+
+  it('says the sheet is gone when handing in a sheet the organizer removed', async () => {
+    const attempt = sheet({
+      questions: sheet().questions.map((question) => ({
+        ...question,
+        answer: { response: ['o1'], correct: false },
+      })),
+    });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    let removed = false;
+    const missing = () => json(404, { error: { code: 'not_found', message: 'Attempt not found.' } });
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => (removed ? missing() : json(200, attempt)),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        removed = true;
+        return missing();
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Hand in the sheet' }));
+    expect(
+      await screen.findByRole('heading', { name: 'This sheet is no longer available' }),
+    ).toBeInTheDocument();
+  });
+
+  it('checks each sheet on its own when moving between sheets in one tab', async () => {
+    const mine = sheet();
+    saveAttempt({ attemptId: mine.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${mine.id}`]: () => json(200, mine) });
+    const router = renderAt(`/a/${mine.id}`);
+    expect(await screen.findByRole('heading', { name: /electrical fire/ })).toBeInTheDocument();
+
+    await act(() => router.navigate('/a/22222222-2222-4222-8222-222222222222'));
+    expect(
+      await screen.findByRole('heading', { name: 'This sheet is not on this device' }),
+    ).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole('heading', { name: /electrical fire/ })).toBeInTheDocument();
+  });
+
+  it('hands the sheet in when time runs out', async () => {
+    const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
+        json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' }),
+    });
+    renderAt(`/a/${attempt.id}`);
+    expect(await screen.findByText('Time ran out.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(1);
+  });
+
+  it('closes the questions at 0:00 and keeps trying to hand in until it works', async () => {
+    const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
+    saveAttempt({
+      attemptId: attempt.id,
+      token: 'secret-token-of-this-attempt',
+      code: 'AB3X9K',
+      name: 'Pat',
+    });
+    let tries = 0;
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        tries += 1;
+        return tries === 1
+          ? json(503, { error: { code: 'unavailable', message: 'The server is busy. Try again.' } })
+          : json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' });
+      },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderAt(`/a/${attempt.id}`);
+    expect(await screen.findByText('The server is busy. Try again.')).toBeInTheDocument();
+    // Answers would be refused now, so none is offered while the hand-in is retried.
+    expect(screen.queryByRole('button', { name: 'Mark answer' })).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(await screen.findByText('Time ran out.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(2);
+  });
+
+  it('moves focus to the result when the sheet is handed in during the visit', async () => {
+    const attempt = sheet({
+      questions: sheet().questions.map((q) => ({ ...q, answer: { response: ['o1'], correct: false } })),
+    });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
+        json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'handed_in' }),
+    });
+    renderAt(`/a/${attempt.id}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Hand in the sheet' }));
+    await screen.findByText('Handed in', { selector: 'span' });
+    await waitFor(() => expect(document.getElementById('result-title')).toHaveFocus());
+  });
+
+  it('does not take focus when an already finished sheet is opened', async () => {
+    const done = sheet({ finished: true, endedBy: 'handed_in', finishedAt: new Date().toISOString() });
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
+    renderAt(`/a/${done.id}`);
+    await screen.findByText('Handed in', { selector: 'span' });
+    expect(document.getElementById('result-title')).not.toHaveFocus();
+  });
+
+  it.each([
+    ['time_up', 'Time is up'],
+    ['closed', 'Quiz closed'],
+    ['handed_in', 'Handed in'],
+  ] as const)('names in the header why the sheet ended (%s)', async (endedBy, label) => {
+    const done = sheet({ finished: true, endedBy, finishedAt: new Date().toISOString() });
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
+    renderAt(`/a/${done.id}`);
+    expect(await screen.findByText(label, { selector: 'header span' })).toBeInTheDocument();
+  });
+
+  it.each([403, 410])(
+    're-reads the sheet instead of retrying when the hand-in is refused (%s)',
+    async (status) => {
+      const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
+      saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+      let reads = 0;
+      const calls = mockApi({
+        [`GET /api/public/attempts/${attempt.id}`]: () => {
+          reads += 1;
+          return json(200, attempt);
+        },
+        [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
+          json(status, { error: { code: 'refused', message: 'Refused.' } }),
+      });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderAt(`/a/${attempt.id}`);
+      await waitFor(() => expect(reads).toBe(2));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000);
+      });
+      expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(1);
+    },
+  );
+
+  it('puts focus on "blank" when marking fails after time ran out', async () => {
+    const attempt = sheet({ deadlineAt: new Date(Date.now() + 1500).toISOString() });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+        return json(403, { error: { code: 'time_up', message: 'Time is up.' } });
+      },
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
+        json(503, { error: { code: 'unavailable', message: 'Busy.' } }),
+    });
+    renderAt(`/a/${attempt.id}`);
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(within(first).getByRole('button', { name: 'Mark answer' }));
+    await within(first).findByRole('alert', undefined, { timeout: 4000 });
+    expect(within(first).queryByRole('button', { name: 'Mark answer' })).not.toBeInTheDocument();
+    expect(within(first).getByRole('img', { name: 'No answer' }).closest('[tabindex="-1"]')).toHaveFocus();
+  });
+});
+
+describe('the cover of a closed quiz and of changing codes', () => {
+  const closed = () => json(410, { error: { code: 'quiz_closed', message: 'This quiz is closed.' } });
+
+  it('still offers the result of a finished sheet from this device', async () => {
+    const done = sheet({ finished: true, endedBy: 'closed', finishedAt: new Date().toISOString() });
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': closed,
+      [`GET /api/public/attempts/${done.id}`]: () => json(200, done),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('link', { name: 'See my result' })).toHaveAttribute(
+      'href',
+      `/a/${done.id}`,
+    );
+  });
+
+  it('offers no result link without a finished sheet', async () => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': closed });
+    renderAt('/q/AB3X9K');
+    await screen.findByRole('heading', { name: 'This quiz is closed' });
+    expect(screen.queryByRole('link', { name: 'See my result' })).not.toBeInTheDocument();
+  });
+
+  it('shows a new quiz without the old quiz’s sheet when the code changes', async () => {
+    const done = sheet({ finished: true, endedBy: 'handed_in', finishedAt: new Date().toISOString() });
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      'GET /api/public/quizzes/ZZZ999': () => json(200, { ...COVER, code: 'ZZZ999', title: 'Other quiz' }),
+      [`GET /api/public/attempts/${done.id}`]: () => json(200, done),
+    });
+    const router = renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('link', { name: 'See my result' })).toBeInTheDocument();
+    await act(() => router.navigate('/q/ZZZ999'));
+    expect(await screen.findByRole('heading', { name: 'Other quiz' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See my result' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start the quiz' })).toBeInTheDocument();
+  });
+
+  it('says the quiz closed before the sheet was handed in', async () => {
+    const done = sheet({ finished: true, endedBy: 'closed', score: 2, finishedAt: new Date().toISOString() });
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${done.id}`]: () => json(200, done),
+    });
+    renderAt('/q/AB3X9K');
+    expect(
+      await screen.findByText('The quiz closed before you handed in your sheet as Pat: 2 of 3 points.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('company colours', () => {
+  const html = document.documentElement;
+
+  it('prints the cover in the company’s ink and drops it on the join page', async () => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, { ...COVER, theme: 'ink' }) });
+    renderAt('/q/AB3X9K');
+    await screen.findByRole('heading', { name: 'Fire safety drill' });
+    expect(html).toHaveAttribute('data-theme', 'ink');
+    await userEvent.click(screen.getByRole('link', { name: /^ZDUNO, ?join another quiz$/ }));
+    expect(await screen.findByRole('heading', { name: 'Join a quiz' })).toBeInTheDocument();
+    expect(html).not.toHaveAttribute('data-theme');
+  });
+
+  it('prints the sheet in the company’s ink and drops it when the sheet is closed', async () => {
+    const attempt = sheet({ quiz: { ...sheet().quiz, theme: 'teal' } });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt) });
+    renderAt(`/a/${attempt.id}`);
+    await screen.findByRole('heading', { name: /electrical fire/ });
+    expect(html).toHaveAttribute('data-theme', 'teal');
+    cleanup();
+    expect(html).not.toHaveAttribute('data-theme');
+  });
+
+  it.each([
+    ['the default ink', { ...COVER, theme: 'form' }],
+    ['an older server without a theme', { ...COVER, theme: undefined }],
+    ['an ink this app does not know', { ...COVER, theme: 'gold' }],
+  ])('keeps the form green for %s', async (_case, cover) => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, cover) });
+    renderAt('/q/AB3X9K');
+    await screen.findByRole('heading', { name: 'Fire safety drill' });
+    expect(html).not.toHaveAttribute('data-theme');
+  });
+});
+
+describe('long names on a narrow phone', () => {
+  it('wraps the company and participant names instead of cutting them off', async () => {
+    const company = 'Northern Regional Hospital Trust, Department of Emergency Medicine';
+    const attempt = sheet({
+      participantName: 'Maria-Fernanda Rodríguez de la Cruz',
+      quiz: { ...sheet().quiz, companyName: company },
+    });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Maria' });
+    mockApi({ [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt) });
+    renderAt(`/a/${attempt.id}`);
+    await screen.findByRole('heading', { name: /electrical fire/ });
+    for (const text of [company, 'Maria-Fernanda Rodríguez de la Cruz']) {
+      const element = screen.getByText(text);
+      expect(element).not.toHaveClass('truncate');
+      expect(element).toHaveClass('break-words', 'line-clamp-2');
+    }
+  });
+});

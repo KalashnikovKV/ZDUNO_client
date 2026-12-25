@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+package-lock.json
+.claude
+
+# Vendored from github.com/anthropics/skills, kept byte-for-byte
+.claude/skills/frontend-design/
