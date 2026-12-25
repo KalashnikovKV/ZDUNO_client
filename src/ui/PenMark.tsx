@@ -55,3 +55,52 @@ export function PenRing({ className = '' }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * A grader's bracket down the margin beside a wrong answer. It stretches to the height of the
+ * answer it sits beside, so give it a height. Always decorative: say "wrong" in text.
+ */
+export function PenBracket({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      data-mark="bracket"
+      viewBox="0 0 12 64"
+      preserveAspectRatio="none"
+      className={`text-pen ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path
+        className="pen-stroke"
+        pathLength={1}
+        d="M10 3C5 4 4 8 4.5 20S3 31 1.5 32c1.5 1 3.2 3 3 12S5 60 10 61"
+      />
+    </svg>
+  );
+}
+
+/**
+ * A loose pen line under the key's answer; it stretches to the width of the text above it.
+ * Always decorative: say "correct answer" in text.
+ */
+export function PenUnderline({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      data-mark="underline"
+      viewBox="0 0 120 8"
+      preserveAspectRatio="none"
+      className={`text-pen ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    >
+      <path className="pen-stroke" pathLength={1} d="M2 5.5C30 3 62 6.4 118 3.2" />
+    </svg>
+  );
+}

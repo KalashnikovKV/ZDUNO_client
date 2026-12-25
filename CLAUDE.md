@@ -41,7 +41,7 @@ API должен быть запущен отдельно (`npm run dev` в `../
   - `src/styles/zduno.css`;
   - `src/ui/Logo.tsx`, `PenMark.tsx`, `CodeBoxes.tsx`, `Field.tsx`;
   - `src/lib/code.ts`;
-  - `DESIGN.md`, `nginx/security-headers.conf`, `eslint.config.js`;
+  - `DESIGN.md`, `docs/contrast.mjs`, `nginx/security-headers.conf`, `eslint.config.js`;
   - `.claude/skills/zduno-ui-review/`.
 
   Поменял здесь — перенеси в `../ZDUNO_server_client` и проверь `diff`.
