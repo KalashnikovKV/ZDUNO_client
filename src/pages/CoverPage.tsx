@@ -1,0 +1,270 @@
+import { skipToken } from '@reduxjs/toolkit/query';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  errorMessage,
+  errorStatus,
+  useGetAttemptQuery,
+  useGetQuizQuery,
+  useStartAttemptMutation,
+  type Attempt,
+  type EndedBy,
+} from '../api/quizApi';
+import { forgetAttempt, latestAttemptFor, type SavedAttempt } from '../lib/attempts';
+import { cleanCode } from '../lib/code';
+import { useTheme } from '../lib/theme';
+import { spoken, useSecondsLeft } from '../lib/time';
+import { Field } from '../ui/Field';
+import { Logo } from '../ui/Logo';
+import { MessageSheet } from './MessageSheet';
+
+export function CoverPage() {
+  const code = cleanCode(useParams().code ?? '');
+  // A new code is a new cover: what this device remembers belongs to the code it was read for.
+  return <Cover key={code} code={code} />;
+}
+
+function Cover({ code }: { code: string }) {
+  const navigate = useNavigate();
+  const { data: quiz, error, isLoading } = useGetQuizQuery(code, { skip: code.length !== 6 });
+  const [start, started] = useStartAttemptMutation();
+  const [name, setName] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [previous, setPrevious] = useState(() => latestAttemptFor(code));
+  // What became of the sheet this device started last: still open, handed in, or gone.
+  // Read afresh on every visit: a cached copy may say "open" for a sheet handed in since.
+  const { data: earlierData, error: earlierError } = useGetAttemptQuery(previous?.attemptId ?? skipToken, {
+    refetchOnMountOrArgChange: true,
+  });
+  // A skipped query keeps its last data: once the sheet is forgotten, it says nothing more here.
+  const earlier = previous ? earlierData : undefined;
+  const earlierGone = errorStatus(earlierError) === 404;
+  // The organizer removed it or deleted the quiz: stop offering it here.
+  useEffect(() => {
+    if (previous && earlierGone) forgetAttempt(previous.attemptId);
+  }, [previous, earlierGone]);
+  const unfinished = Boolean(earlier && !earlier.finished);
+  const secondsLeft = useSecondsLeft(earlier, unfinished);
+  // Time ran out on that sheet, though the server may not have closed it yet (grace period).
+  const stillOpen = unfinished && secondsLeft > 0;
+  const takenBefore = Boolean(earlier?.finished) || (unfinished && !stillOpen);
+  useTheme(quiz?.theme);
+
+  // A shared device: the earlier sheet is someone else's. Drop its token from this device.
+  function forgetEarlier() {
+    if (!previous) return;
+    forgetAttempt(previous.attemptId);
+    setPrevious(undefined);
+    // The notice and its button are gone; the next step is the name.
+    document.getElementById('name')?.focus();
+  }
+
+  if (code.length !== 6 || errorStatus(error) === 404 || errorStatus(error) === 400) {
+    return (
+      <MessageSheet title="No quiz with this code">
+        Check the code with the organizer and type it again.
+      </MessageSheet>
+    );
+  }
+  if (errorStatus(error) === 410) {
+    // Closing the quiz does not take away the grade of a sheet started on this device.
+    return (
+      <MessageSheet
+        title="This quiz is closed"
+        action={
+          previous && earlier?.finished ? (
+            <Link to={`/a/${previous.attemptId}`} className="btn btn-primary">
+              See my result
+            </Link>
+          ) : null
+        }
+      >
+        The organizer has stopped taking answers. Ask for a new code.
+      </MessageSheet>
+    );
+  }
+  if (error) return <MessageSheet title="Could not open the quiz">{errorMessage(error)}</MessageSheet>;
+  if (isLoading || !quiz) return <MessageSheet title="Opening the quiz…" busy />;
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNameError('Enter your name so the organizer can find your result.');
+      return;
+    }
+    const result = await start({ code, name: trimmed });
+    if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
+  }
+
+  return (
+    <main className="grid min-h-dvh place-items-center px-3 py-8 sm:px-6">
+      <section className="sheet w-full max-w-[36rem]">
+        <header className="flex items-center justify-between gap-4 border-b-2 border-graphite px-6 py-4 sm:px-10">
+          <Link to="/" className="inline-flex shrink-0 items-center pointer-coarse:min-h-11">
+            <Logo className="text-[1.75rem]" />
+            <span className="sr-only">, join another quiz</span>
+          </Link>
+          <span className="condensed line-clamp-2 min-w-0 text-right text-lg break-words text-graphite-soft">
+            {quiz.companyName}
+          </span>
+        </header>
+
+        <div className="px-6 pt-8 sm:px-10">
+          <h1 className="text-[2.25rem] sm:text-[2.625rem]">{quiz.title}</h1>
+          {quiz.description ? (
+            <p className="mt-3 max-w-[60ch] text-graphite-soft">{quiz.description}</p>
+          ) : null}
+        </div>
+
+        <dl
+          className={`mx-6 mt-7 grid gap-px overflow-hidden rounded-[4px] border border-form-line bg-form-line sm:mx-10 ${
+            quiz.passPercent === null ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+          }`}
+        >
+          {[
+            ['Questions', String(quiz.questionCount)],
+            ['Time limit', spoken(quiz.timeLimitSeconds)],
+            ['Points', String(quiz.maxScore)],
+            ...(quiz.passPercent === null ? [] : [['Pass mark', `${quiz.passPercent}%`]]),
+          ].map(([label, value]) => (
+            <div key={label} className="bg-sheet px-3 py-2.5 sm:px-4">
+              <dt className="label">{label}</dt>
+              <dd className="condensed tabular text-xl font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {previous && !earlierGone ? (
+          <EarlierSheet
+            saved={previous}
+            attempt={earlier}
+            secondsLeft={secondsLeft}
+            onForget={forgetEarlier}
+          />
+        ) : null}
+
+        <form onSubmit={onSubmit} className="px-6 pb-9 pt-7 sm:px-10" noValidate>
+          <Field
+            id="name"
+            label="Your name"
+            error={nameError}
+            hint="The organizer sees it next to your score."
+          >
+            <input
+              id="name"
+              className="input text-lg"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError(null);
+              }}
+              maxLength={60}
+              autoComplete="name"
+              aria-invalid={nameError ? true : undefined}
+              aria-describedby={nameError ? 'name-error' : 'name-hint'}
+            />
+          </Field>
+          {started.error ? (
+            <p role="alert" className="notice mt-5" data-tone="error">
+              {errorMessage(started.error)}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            className={`btn mt-7 w-full ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
+            disabled={started.isLoading}
+          >
+            {started.isLoading
+              ? 'Starting…'
+              : stillOpen
+                ? 'Start a new sheet'
+                : takenBefore
+                  ? 'Take the quiz again'
+                  : 'Start the quiz'}
+          </button>
+          <p className="mt-3 text-center text-sm text-graphite-soft">
+            {stillOpen
+              ? 'A new sheet does not replace the open one: the organizer sees both.'
+              : 'The timer starts when you press Start. Each answer is final once marked.'}
+          </p>
+        </form>
+      </section>
+    </main>
+  );
+}
+
+const ENDED_ON_COVER: Record<EndedBy, string> = {
+  handed_in: 'You handed in this quiz',
+  time_up: 'Time ran out on your sheet',
+  closed: 'The quiz closed before you handed in your sheet',
+};
+
+/** The sheet this device started before: continue it while it is open, or look at the grade. */
+function EarlierSheet({
+  saved,
+  attempt,
+  secondsLeft,
+  onForget,
+}: {
+  saved: SavedAttempt;
+  attempt?: Attempt;
+  secondsLeft: number;
+  onForget: () => void;
+}) {
+  const link = `/a/${saved.attemptId}`;
+  if (attempt && !attempt.finished)
+    return <OpenSheet attempt={attempt} link={link} secondsLeft={secondsLeft} onForget={onForget} />;
+  return (
+    <div className="notice mx-6 mt-6 sm:mx-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 break-words">
+          {attempt?.finished
+            ? `${ENDED_ON_COVER[attempt.endedBy ?? 'handed_in']} as ${attempt.participantName}: ${attempt.score} of ${attempt.maxScore} points.`
+            : `You started this quiz as ${saved.name}.`}
+        </p>
+        <Link to={link} className="btn btn-secondary">
+          {attempt?.finished ? 'See my result' : 'Open my sheet'}
+        </Link>
+      </div>
+      <ForgetButton onForget={onForget} />
+    </div>
+  );
+}
+
+function OpenSheet({
+  attempt,
+  link,
+  secondsLeft,
+  onForget,
+}: {
+  attempt: Attempt;
+  link: string;
+  secondsLeft: number;
+  onForget: () => void;
+}) {
+  const answered = attempt.questions.filter((question) => question.answer !== null).length;
+  const timeUp = secondsLeft === 0;
+  return (
+    <div className="notice mx-6 mt-6 sm:mx-10">
+      <p className="font-semibold">{timeUp ? 'Your time is up' : 'Your sheet is still open'}</p>
+      <p className="break-words">
+        {attempt.participantName}, {answered} of {attempt.questions.length} answered
+        {timeUp ? '. Open the sheet to see your grade.' : `, ${spoken(secondsLeft)} left.`}
+      </p>
+      <Link to={link} className={`btn mt-3 w-full ${timeUp ? 'btn-secondary' : 'btn-primary'}`}>
+        {timeUp ? 'See my grade' : 'Continue my sheet'}
+      </Link>
+      <ForgetButton onForget={onForget} />
+    </div>
+  );
+}
+
+/** For a shared phone or kiosk: the next person removes the previous person's sheet from it. */
+function ForgetButton({ onForget }: { onForget: () => void }) {
+  return (
+    <button type="button" className="btn btn-quiet -mx-2 mt-2 whitespace-normal" onClick={onForget}>
+      Not you? Forget this sheet
+    </button>
+  );
+}

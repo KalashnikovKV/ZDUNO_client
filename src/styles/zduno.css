@@ -1,0 +1,476 @@
+/*
+ * ZDUNO design system: the answer sheet. See DESIGN.md.
+ * Kept identical in ZDUNO_client and ZDUNO_server_client.
+ */
+@import 'tailwindcss';
+
+@theme {
+  --color-sheet: #fbfcf9;
+  --color-desk: #e9ece6;
+  --color-form: #2f7d55;
+  --color-form-strong: #22603f;
+  --color-form-tint: #e2f0e6;
+  --color-form-line: #9ccbaa;
+  --color-graphite: #2b2e33;
+  --color-graphite-deep: #1d1f23;
+  --color-graphite-soft: #5b616a;
+  --color-pen: #d3201b;
+  --color-pen-tint: #fbe6e4;
+
+  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'Arial Narrow', system-ui, sans-serif;
+  --font-pen: 'Nanum Pen Script', 'Segoe Print', 'Bradley Hand', cursive;
+
+  --radius-field: 4px;
+  --radius-sheet: 2px;
+}
+
+/*
+ * Company themes: the form ink a company prints its sheets in. Only the form ink and the desk
+ * change; graphite (what a person did) and the red pen (grading) never do. Every ink keeps at
+ * least 4.5:1 against the sheet. Set on <html data-theme="…">; no attribute = form green.
+ */
+[data-theme='ink'] {
+  --color-form: #2b5d9e;
+  --color-form-strong: #1f477a;
+  --color-form-tint: #e3ebf6;
+  --color-form-line: #a6bfe2;
+  --color-desk: #e6e9ef;
+}
+[data-theme='plum'] {
+  --color-form: #7b3f78;
+  --color-form-strong: #5f2f5d;
+  --color-form-tint: #f2e5f1;
+  --color-form-line: #d0a8cd;
+  --color-desk: #ece7eb;
+}
+[data-theme='slate'] {
+  --color-form: #4a5a6e;
+  --color-form-strong: #364352;
+  --color-form-tint: #e5e9ee;
+  --color-form-line: #b1bccb;
+  --color-desk: #e8eaec;
+}
+[data-theme='teal'] {
+  --color-form: #1d6f7a;
+  --color-form-strong: #15555e;
+  --color-form-tint: #dceff1;
+  --color-form-line: #9ccbd1;
+  --color-desk: #e5ecec;
+}
+
+/*
+ * Dark: the same sheet under a desk lamp. Follows the device setting unless <html data-mode>
+ * says "light" or "dark". Graphite turns light, the red pen brighter, and each company ink has a
+ * lighter twin; all keep at least 7:1 against the dark sheet. The QR code keeps its own light
+ * background: phone cameras do not read inverted codes.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']) {
+    --color-sheet: #1c1f23;
+    --color-desk: #121417;
+    --color-graphite: #e4e7ea;
+    --color-graphite-deep: #f4f5f6;
+    --color-graphite-soft: #a4abb4;
+    --color-pen: #ff7a6e;
+    --color-pen-tint: #3a1f1d;
+    --color-form: #6cc497;
+    --color-form-strong: #93d8b2;
+    --color-form-tint: #1f3329;
+    --color-form-line: #3d6b52;
+    color-scheme: dark;
+  }
+  :root:not([data-mode='light'])[data-theme='ink'] {
+    --color-form: #86aeea;
+    --color-form-strong: #a9c6f2;
+    --color-form-tint: #1e2b3e;
+    --color-form-line: #405f8e;
+  }
+  :root:not([data-mode='light'])[data-theme='plum'] {
+    --color-form: #d59fd2;
+    --color-form-strong: #e6bde4;
+    --color-form-tint: #34253a;
+    --color-form-line: #6f4b6d;
+  }
+  :root:not([data-mode='light'])[data-theme='slate'] {
+    --color-form: #aab7c7;
+    --color-form-strong: #c6d0db;
+    --color-form-tint: #272d34;
+    --color-form-line: #57626f;
+  }
+  :root:not([data-mode='light'])[data-theme='teal'] {
+    --color-form: #6cc6cf;
+    --color-form-strong: #95d8de;
+    --color-form-tint: #1b3337;
+    --color-form-line: #3b6f75;
+  }
+}
+:root[data-mode='dark'] {
+  --color-sheet: #1c1f23;
+  --color-desk: #121417;
+  --color-graphite: #e4e7ea;
+  --color-graphite-deep: #f4f5f6;
+  --color-graphite-soft: #a4abb4;
+  --color-pen: #ff7a6e;
+  --color-pen-tint: #3a1f1d;
+  --color-form: #6cc497;
+  --color-form-strong: #93d8b2;
+  --color-form-tint: #1f3329;
+  --color-form-line: #3d6b52;
+  color-scheme: dark;
+}
+:root[data-mode='dark'][data-theme='ink'] {
+  --color-form: #86aeea;
+  --color-form-strong: #a9c6f2;
+  --color-form-tint: #1e2b3e;
+  --color-form-line: #405f8e;
+}
+:root[data-mode='dark'][data-theme='plum'] {
+  --color-form: #d59fd2;
+  --color-form-strong: #e6bde4;
+  --color-form-tint: #34253a;
+  --color-form-line: #6f4b6d;
+}
+:root[data-mode='dark'][data-theme='slate'] {
+  --color-form: #aab7c7;
+  --color-form-strong: #c6d0db;
+  --color-form-tint: #272d34;
+  --color-form-line: #57626f;
+}
+:root[data-mode='dark'][data-theme='teal'] {
+  --color-form: #6cc6cf;
+  --color-form-strong: #95d8de;
+  --color-form-tint: #1b3337;
+  --color-form-line: #3b6f75;
+}
+
+/* The narrow width of printed forms: headings, field labels, digits. */
+@utility condensed {
+  font-stretch: 82%;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  html {
+    background: var(--color-desk);
+    color: var(--color-graphite);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-stretch: 82%;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-form);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-form-tint);
+    color: var(--color-graphite-deep);
+  }
+}
+
+@layer components {
+  /* A sheet of paper on the desk. The only shadow in the system. */
+  .sheet {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-form-line);
+    border-radius: var(--radius-sheet);
+    box-shadow:
+      0 1px 1px rgb(43 46 51 / 0.06),
+      0 18px 40px -28px rgb(43 46 51 / 0.45);
+  }
+
+  /* Printed field label, in form ink. */
+  .label {
+    display: block;
+    color: var(--color-form);
+    font-stretch: 82%;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+
+  /* Column headings of a ruled table, in form ink. */
+  .table-head > th {
+    padding: 0.625rem 0.75rem;
+    color: var(--color-form);
+    font-stretch: 82%;
+    font-weight: 600;
+    font-size: 0.875rem;
+    text-align: inherit;
+    vertical-align: bottom;
+  }
+
+  .input {
+    width: 100%;
+    background: var(--color-sheet);
+    border: 1.5px solid var(--color-form-line);
+    border-radius: var(--radius-field);
+    padding: 0.625rem 0.75rem;
+    color: var(--color-graphite-deep);
+    font-size: 1rem;
+    transition: border-color 120ms;
+  }
+  /* Touch screens keep :hover after a tap; only a real pointer gets it. */
+  @media (hover: hover) {
+    .input:hover {
+      border-color: var(--color-form);
+    }
+  }
+  .input:focus-visible {
+    outline-offset: 0;
+    border-color: var(--color-form);
+  }
+  .input[aria-invalid='true'] {
+    border-color: var(--color-pen);
+  }
+  .input::placeholder {
+    color: color-mix(in oklab, var(--color-graphite-soft) 70%, transparent);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.125rem;
+    border: 2px solid transparent;
+    border-radius: var(--radius-field);
+    font-stretch: 82%;
+    font-weight: 620;
+    font-size: 1.0625rem;
+    line-height: 1.1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 120ms,
+      color 120ms,
+      border-color 120ms;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  /* Not ready yet (nothing chosen): an empty printed box, not a grey slab. */
+  .btn-primary:disabled {
+    opacity: 1;
+    background: transparent;
+    border: 2px dashed var(--color-form-line);
+    color: var(--color-graphite-soft);
+  }
+
+  /* What a person does is graphite. */
+  .btn-primary {
+    background: var(--color-graphite);
+    border-color: var(--color-graphite);
+    color: var(--color-sheet);
+  }
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled) {
+      background: var(--color-graphite-deep);
+      border-color: var(--color-graphite-deep);
+    }
+  }
+
+  /* What the system offers is form ink. */
+  .btn-secondary {
+    background: transparent;
+    border-color: var(--color-form);
+    color: var(--color-form-strong);
+  }
+  @media (hover: hover) {
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--color-form-tint);
+    }
+  }
+
+  .btn-quiet {
+    background: transparent;
+    color: var(--color-form-strong);
+    padding-inline: 0.5rem;
+  }
+  @media (hover: hover) {
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--color-form-tint);
+    }
+  }
+
+  .btn-danger {
+    background: transparent;
+    border-color: var(--color-pen);
+    color: var(--color-pen);
+  }
+  @media (hover: hover) {
+    .btn-danger:hover:not(:disabled) {
+      background: var(--color-pen-tint);
+    }
+  }
+
+  /* An answer bubble. data-marked = filled in graphite. */
+  .bubble {
+    --bubble-size: 2rem;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--bubble-size);
+    height: var(--bubble-size);
+    border: 1.5px solid var(--color-form);
+    border-radius: 50%;
+    color: var(--color-form);
+    background: var(--color-sheet);
+    font-stretch: 82%;
+    font-weight: 600;
+    font-size: calc(var(--bubble-size) * 0.42);
+    line-height: 1;
+  }
+  .bubble::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    /* A hand-filled circle is never quite round. */
+    border-radius: 47% 53% 50% 48% / 52% 46% 54% 48%;
+    background:
+      radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.16), transparent 42%), var(--color-graphite);
+    transform: scale(0);
+    transition: transform 160ms cubic-bezier(0.3, 1.4, 0.6, 1);
+  }
+  .bubble[data-marked]::after {
+    transform: scale(1);
+  }
+  .bubble > span {
+    position: relative;
+    z-index: 1;
+    transition: color 160ms;
+  }
+  .bubble[data-marked] > span {
+    color: var(--color-sheet);
+  }
+  .bubble[data-shape='square'],
+  .bubble[data-shape='square']::after {
+    border-radius: 5px;
+  }
+
+  /* Timing mark at the left edge of a question row: outline = open, filled = answered. */
+  .timing-mark {
+    display: block;
+    width: 0.625rem;
+    height: 1.5rem;
+    border: 1.5px solid var(--color-form-line);
+    border-radius: 1px;
+    background: var(--color-form-tint);
+    transition:
+      background-color 160ms,
+      border-color 160ms;
+  }
+  .timing-mark[data-filled] {
+    border-color: var(--color-graphite);
+    background: var(--color-graphite);
+  }
+
+  /* Character boxes of a printed form. */
+  .char-box {
+    display: grid;
+    place-items: center;
+    /* Six boxes, five gaps and the card padding must fit a 320 px phone: narrow screens shrink them. */
+    width: min(2.75rem, calc((100vw - 6.5rem) / 6));
+    height: 3.25rem;
+    border: 1.5px solid var(--color-form);
+    border-radius: var(--radius-field);
+    background: var(--color-sheet);
+    color: var(--color-graphite-deep);
+    font-stretch: 78%;
+    font-weight: 650;
+    font-size: min(1.75rem, calc((100vw - 6.5rem) / 9));
+  }
+
+  /* Red pen: only for grading. */
+  .pen {
+    font-family: var(--font-pen);
+    color: var(--color-pen);
+    line-height: 1;
+  }
+
+  .band-rows > :nth-child(even) {
+    background: color-mix(in oklab, var(--color-form-tint) 55%, transparent);
+  }
+
+  .notice {
+    border-left: 4px solid var(--color-form);
+    background: var(--color-form-tint);
+    padding: 0.75rem 1rem;
+    border-radius: 0 var(--radius-field) var(--radius-field) 0;
+  }
+  .notice[data-tone='error'] {
+    border-left-color: var(--color-pen);
+    background: var(--color-pen-tint);
+  }
+}
+
+/* A pen stroke drawing itself: path length is normalised with pathLength="1". */
+@keyframes pen-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pen-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: pen-draw 340ms cubic-bezier(0.4, 0.1, 0.3, 1) both;
+}
+.pen-stroke + .pen-stroke {
+  animation-delay: 220ms;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+.code-caret {
+  display: block;
+  width: 2px;
+  height: 1.5rem;
+  background: var(--color-graphite);
+  animation: caret-blink 1s steps(1) infinite;
+}

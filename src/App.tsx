@@ -1,14 +1,8 @@
-import { AppRouter } from "./router";
-import { Provider } from "react-redux";
-import { store } from "./store";
-import "./index.css";
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { routes } from './routes';
 
-function App() {
-  return (
-    <Provider store={store}>
-      <AppRouter />
-    </Provider>
-  );
+const router = createBrowserRouter(routes);
+
+export function App() {
+  return <RouterProvider router={router} />;
 }
-
-export default App;
