@@ -12,18 +12,19 @@ interface CodeBoxesProps {
 
 /**
  * Six character boxes of a printed form. One real input lies over the boxes, so typing, pasting,
- * autofill and screen readers behave like any text field.
+ * autofill and screen readers behave like any text field. The row takes the full width of its
+ * column, so its edges line up with the field and button below it.
  */
 export function CodeBoxes({ id, value, onChange, invalid, describedBy, autoFocus }: CodeBoxesProps) {
   const [focused, setFocused] = useState(false);
   const active = Math.min(value.length, CODE_LENGTH - 1);
   return (
-    <div className="relative inline-flex gap-1.5 rounded-[4px] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-form sm:gap-2">
+    <div className="relative flex w-full gap-1.5 rounded-[4px] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-form sm:gap-2">
       {Array.from({ length: CODE_LENGTH }, (_, index) => (
         <span
           key={index}
           aria-hidden="true"
-          className={`char-box ${
+          className={`char-box h-14 w-auto min-w-0 flex-1 ${
             focused && index === active ? 'border-2 border-graphite' : ''
           } ${invalid ? 'border-pen' : ''}`}
         >
