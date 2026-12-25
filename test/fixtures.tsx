@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import type { Attempt, Theme } from '../src/api/quizApi';
+import type { Attempt, Feedback, Theme } from '../src/api/quizApi';
 import { routes } from '../src/routes';
 import { makeStore } from '../src/store';
 
@@ -16,6 +16,8 @@ export const COVER = {
   timeLimitSeconds: 180,
   passPercent: null as number | null,
   theme: 'form' as Theme,
+  feedback: 'instant' as Feedback,
+  participantIdLabel: null as string | null,
 };
 
 export function sheet(overrides: Partial<Attempt> = {}): Attempt {
@@ -23,6 +25,7 @@ export function sheet(overrides: Partial<Attempt> = {}): Attempt {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     participantName: 'Pat',
+    participantId: null,
     quiz: { title: COVER.title, companyName: 'Acme', code: COVER.code, theme: 'form' },
     startedAt: new Date(now).toISOString(),
     deadlineAt: new Date(now + 180_000).toISOString(),
@@ -31,6 +34,8 @@ export function sheet(overrides: Partial<Attempt> = {}): Attempt {
     finished: false,
     finishedAt: null,
     endedBy: null,
+    feedback: 'instant',
+    marks: 'shown',
     score: 0,
     maxScore: 3,
     passPercent: null,

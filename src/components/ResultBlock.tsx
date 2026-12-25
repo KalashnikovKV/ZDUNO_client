@@ -5,10 +5,14 @@ import { PenRing } from '../ui/PenMark';
 
 const printedDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** The graded top of the sheet: the score circled in red pen, and the server's verdict stamped beside it. */
+/**
+ * The graded top of the sheet: the score circled in red pen, and the server's verdict stamped
+ * beside it. What it shows follows the server's `marks`: everything, the score without the marks
+ * of each answer, or nothing yet until the organizer closes the quiz.
+ */
 export function ResultBlock({ attempt }: { attempt: Attempt }) {
-  const correct = attempt.questions.filter((q) => q.answer?.correct).length;
-  const blank = attempt.questions.filter((q) => !q.answer).length;
+  const answered = attempt.questions.filter((q) => q.answer).length;
+  const blank = attempt.questions.length - answered;
   const took = attempt.finishedAt
     ? (Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt)) / 1000
     : 0;
@@ -20,6 +24,28 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
         ? 'The organizer closed the quiz before you handed it in.'
         : `Handed in after ${spoken(took)}.`;
 
+  if (attempt.marks === 'hidden' || attempt.score === null) {
+    return (
+      <section
+        aria-labelledby="result-title"
+        className="result-sheet border-t-2 border-rule px-5 py-8 sm:px-10"
+      >
+        <h2 id="result-title" tabIndex={-1} className="text-3xl">
+          Your sheet is handed in.
+        </h2>
+        <p className="mt-3 max-w-[60ch]">Your marks appear here after the organizer closes the quiz.</p>
+        <p className="mt-1 text-graphite-soft">
+          You answered {answered} of {attempt.questions.length} questions
+          {blank ? `, ${blank} left blank` : ''}.
+        </p>
+        <p className="text-graphite-soft">{ending}</p>
+      </section>
+    );
+  }
+
+  const correct =
+    attempt.marks === 'shown' ? attempt.questions.filter((q) => q.answer?.correct).length : null;
+
   return (
     <section
       aria-labelledby="result-title"
@@ -29,7 +55,10 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
         <dt className="label">Quiz</dt>
         <dd className="text-xl leading-snug">{attempt.quiz.title}</dd>
         <dt className="label mt-3">Name</dt>
-        <dd className="text-lg">{attempt.participantName}</dd>
+        <dd className="text-lg">
+          {attempt.participantName}
+          {attempt.participantId ? ` · ${attempt.participantId}` : ''}
+        </dd>
         <dt className="label mt-3">Date</dt>
         <dd className="tabular text-lg">
           {printedDate.format(new Date(attempt.finishedAt ?? attempt.startedAt))}
@@ -62,9 +91,14 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
           </p>
         )}
         <p className="mt-1 text-graphite-soft">
-          {correct} of {attempt.questions.length} questions correct
+          {correct === null
+            ? `You answered ${answered} of ${attempt.questions.length} questions`
+            : `${correct} of ${attempt.questions.length} questions correct`}
           {blank ? `, ${blank} left blank` : ''}.
         </p>
+        {correct === null ? (
+          <p className="text-graphite-soft">The organizer does not show which answers were correct.</p>
+        ) : null}
         <p className="text-graphite-soft">{ending}</p>
         <button
           type="button"

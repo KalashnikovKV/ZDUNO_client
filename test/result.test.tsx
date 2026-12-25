@@ -9,6 +9,7 @@ function done(overrides: Partial<Attempt> = {}): Attempt {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     participantName: 'Pat Jones',
+    participantId: null,
     quiz: { title: 'Fire safety drill', companyName: 'Acme', code: 'AB3X9K', theme: 'form' },
     startedAt: '2026-12-24T10:00:00.000Z',
     deadlineAt: '2026-12-24T10:03:00.000Z',
@@ -17,6 +18,8 @@ function done(overrides: Partial<Attempt> = {}): Attempt {
     finished: true,
     finishedAt: '2026-12-24T10:00:30.000Z',
     endedBy: 'handed_in',
+    feedback: 'instant',
+    marks: 'shown',
     score: 2,
     maxScore: 3,
     passPercent: 60,

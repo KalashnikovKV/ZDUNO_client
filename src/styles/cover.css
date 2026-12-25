@@ -22,7 +22,8 @@
     padding: 0.75rem 1.5rem;
     background: var(--color-sheet);
   }
-  .cover-field:first-child {
+  .cover-field:first-child,
+  .cover-field--wide {
     grid-column: 1 / -1;
   }
   @media (min-width: 40rem) {
@@ -30,10 +31,12 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     /* The first field of each row starts at the sheet's text edge. */
-    .cover-field:nth-child(-n + 2) {
+    .cover-field:nth-child(-n + 2),
+    .cover-field--wide {
       padding-left: 2.5rem;
     }
     .cover-field:first-child,
+    .cover-field:nth-child(5),
     .cover-field:last-child {
       padding-right: 2.5rem;
     }
