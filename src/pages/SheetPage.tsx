@@ -246,6 +246,10 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
         <h1 className="sr-only">
           {attempt.finished ? 'Your result' : 'Answer sheet'}: {attempt.quiz.title}
         </h1>
+        <p className="sheet-serial caps-label px-5 py-1.5 sm:px-10">
+          <span>Form{attempt.quiz.code ? ` ${attempt.quiz.code}` : ''}</span>
+          <span>Sheet 1/1</span>
+        </p>
         <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b-2 border-graphite bg-sheet px-5 py-3 sm:px-10 [@media(max-height:500px)]:static">
           <div className="flex min-w-0 items-baseline gap-3">
             <Logo className="text-[1.625rem]" />
@@ -262,21 +266,26 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
                   : 'Handed in'}
             </span>
           ) : (
-            <Timer secondsLeft={secondsLeft} totalSeconds={total} />
+            <div className="flex flex-none flex-col items-end gap-0.5">
+              <span className="caps-label" aria-hidden="true">
+                Time left
+              </span>
+              <Timer secondsLeft={secondsLeft} totalSeconds={total} />
+            </div>
           )}
         </header>
 
         <dl className="grid grid-cols-2 gap-px border-b border-form-line bg-form-line sm:grid-cols-[1.3fr_1.6fr_1fr]">
           <div className="min-w-0 bg-sheet px-5 py-3 sm:px-10">
-            <dt className="label">Name</dt>
+            <dt className="caps-label">Name</dt>
             <dd className="line-clamp-2 text-lg break-words">{attempt.participantName}</dd>
           </div>
           <div className="order-last col-span-2 bg-sheet px-5 py-3 sm:order-none sm:col-span-1 sm:px-6">
-            <dt className="label">Quiz</dt>
+            <dt className="caps-label">Quiz</dt>
             <dd className="text-lg leading-snug">{attempt.quiz.title}</dd>
           </div>
           <div className="bg-sheet px-5 py-3 sm:px-6">
-            <dt className="label">Marked</dt>
+            <dt className="caps-label">Marked</dt>
             <dd className="condensed tabular text-lg font-semibold">
               {answered} of {attempt.questions.length}
             </dd>

@@ -2,6 +2,7 @@ import '@fontsource-variable/ibm-plex-sans/wdth.css';
 import '@fontsource/nanum-pen-script/latin-400.css';
 import './styles/zduno.css';
 import './styles/join.css';
+import './styles/sheet.css';
 import { setupListeners } from '@reduxjs/toolkit/query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
