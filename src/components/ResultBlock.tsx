@@ -7,7 +7,7 @@ const printedDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'l
 
 /** The graded top of the sheet: the score circled in red pen, and the server's verdict stamped beside it. */
 export function ResultBlock({ attempt }: { attempt: Attempt }) {
-  const right = attempt.questions.filter((q) => q.answer?.correct).length;
+  const correct = attempt.questions.filter((q) => q.answer?.correct).length;
   const blank = attempt.questions.filter((q) => !q.answer).length;
   const took = attempt.finishedAt
     ? (Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt)) / 1000
@@ -62,7 +62,7 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
           </p>
         )}
         <p className="mt-1 text-graphite-soft">
-          {right} of {attempt.questions.length} questions right
+          {correct} of {attempt.questions.length} questions correct
           {blank ? `, ${blank} left blank` : ''}.
         </p>
         <p className="text-graphite-soft">{ending}</p>

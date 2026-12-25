@@ -7,12 +7,14 @@ import {
   alreadyMarked,
   answerKey,
   errorStatus,
+  lostConnection,
   quizApi,
   sheetErrorMessage,
   useFinishMutation,
   useGetAttemptQuery,
   type Attempt,
 } from '../api/quizApi';
+import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
 import { QuestionRow } from '../components/QuestionRow';
 import { ResultBlock } from '../components/ResultBlock';
 import { Timer } from '../components/Timer';
@@ -35,14 +37,18 @@ export function SheetPage() {
 
 function SheetLoader({ attemptId }: { attemptId: string }) {
   const [known] = useState(() => Boolean(findAttempt(attemptId)));
+  // The participant deleted the sheet here. From then on it is not read again: without its token
+  // a re-read would only count as a wrong token on the server.
+  const [deleted, setDeleted] = useState<DeleteOutcome | null>(null);
   const {
     data: attempt,
     error,
     isFetching,
     refetch,
-  } = useGetAttemptQuery(attemptId, { skip: !known, refetchOnReconnect: true });
-  const gone = known && errorStatus(error) === 404;
-  useTheme(gone ? undefined : attempt?.quiz.theme);
+  } = useGetAttemptQuery(attemptId, { skip: !known || deleted !== null, refetchOnReconnect: true });
+  const gone = known && !deleted && errorStatus(error) === 404;
+  useTheme(gone || deleted ? undefined : attempt?.quiz.theme);
+  useDocumentTitle(deleted ? 'Sheet deleted · ZDUNO' : undefined);
 
   // The server no longer has this sheet (removed by the organizer, or the quiz was deleted):
   // stop offering it on the cover.
@@ -55,6 +61,22 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
     if (finished) markFinished(attemptId);
   }, [finished, attemptId]);
 
+  if (deleted === 'deleted') {
+    return (
+      <MessageSheet title="Your sheet is deleted" focusTitle>
+        Your name, answers and score are erased from ZDUNO. The organizer no longer sees this sheet, and this
+        device has forgotten it.
+      </MessageSheet>
+    );
+  }
+  if (deleted === 'gone') {
+    return (
+      <MessageSheet title="This sheet is no longer on ZDUNO" focusTitle>
+        There was nothing left to delete: the sheet was deleted before, or the organizer removed it. This
+        device has forgotten it too.
+      </MessageSheet>
+    );
+  }
   if (gone) {
     return (
       <MessageSheet title="This sheet is no longer available">
@@ -71,7 +93,7 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
     );
   }
   // A sheet already on screen stays there when a later re-read fails (a lost connection).
-  if (attempt) return <Sheet attempt={attempt} reload={() => void refetch()} />;
+  if (attempt) return <Sheet attempt={attempt} reload={() => void refetch()} onDeleted={setDeleted} />;
   if (error) {
     return (
       <MessageSheet
@@ -94,15 +116,59 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
   return <MessageSheet title="Loading your sheet…" busy />;
 }
 
-function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
+/**
+ * Why chosen answers stopped the hand-in. Refused: the server turned these answers down (400,
+ * such as hidden characters in a typed answer); the person has to change them. Stopped: a 429, a
+ * lost connection or a server error; the choices are kept and the hand-in can simply be repeated.
+ */
+type DraftTrouble =
+  | { kind: 'refused'; questionIds: string[] }
+  | {
+      kind: 'stopped';
+      message: string;
+      waiting: number;
+      retry: '' | ' after the wait' | ' when the connection is back';
+    };
+
+/** "Question 3", "Questions 2 and 5", "Questions 1, 4 and 6". */
+function questionNumbers(numbers: number[]): string {
+  if (numbers.length === 1) return `Question ${numbers[0]}`;
+  return `Questions ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`;
+}
+
+function focusMarkButton(questionId: string) {
+  const form = document.getElementById(questionFormId(questionId));
+  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
+}
+
+/** A refused answer is fixed in its field: the typed line, or the Mark answer button of a choice. */
+function focusRefused(questionId: string) {
+  const form = document.getElementById(questionFormId(questionId));
+  const line = form?.querySelector<HTMLInputElement>('input:not([type="radio"]):not([type="checkbox"])');
+  if (!line) return focusMarkButton(questionId);
+  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  line.focus({ preventScroll: true });
+}
+
+function Sheet({
+  attempt,
+  reload,
+  onDeleted,
+}: {
+  attempt: Attempt;
+  reload: () => void;
+  onDeleted: (outcome: DeleteOutcome) => void;
+}) {
   const dispatch = useDispatch<AppDispatch>();
   const [finish, finishing] = useFinishMutation();
   // Chosen answers are being marked on the way to handing in.
   const [markingDrafts, setMarkingDrafts] = useState(false);
-  const [draftsFailed, setDraftsFailed] = useState(false);
-  // The first question whose mark was refused on hand-in: its button takes focus once enabled again.
-  // A new object per refusal, so the same question takes focus again after a second refusal.
-  const [refused, setRefused] = useState<{ questionId: string } | null>(null);
+  const [trouble, setTrouble] = useState<DraftTrouble | null>(null);
+  // Where focus goes after the hand-in stopped: the first refused question, or the hand-in button
+  // to try again. A new object each time, so the same place takes focus again after a second stop.
+  const [refocus, setRefocus] = useState<{ questionId: string } | { handIn: true } | null>(null);
+  const handInRef = useRef<HTMLButtonElement>(null);
   const handingIn = markingDrafts || finishing.isLoading;
   // An answer on its way to the server: at 0:00 the hand-in waits for it, or it would be lost.
   // Every answer is keyed by answerKey, so the keys say which sheet it belongs to.
@@ -149,35 +215,62 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unmarked.length]);
 
+  /**
+   * Marks the chosen but unmarked answers, one at a time: a long sheet must not spend the sheet's
+   * request budget (PER_SHEET on the server) in one burst, and a 429 or a lost connection stops
+   * the rest instead of failing every one of them. A refused answer (400) does not stop the others.
+   */
+  async function markDrafts(): Promise<DraftTrouble | null> {
+    const refusedIds: string[] = [];
+    let marked = 0;
+    for (const question of unmarked) {
+      const error = await dispatch(
+        quizApi.endpoints.answer.initiate(
+          { attemptId: attempt.id, questionId: question.id, response: drafts.get(question.id) ?? [] },
+          { fixedCacheKey: answerKey(attempt.id, question.id) },
+        ),
+      )
+        .unwrap()
+        .then(
+          () => undefined,
+          (failure: FetchBaseQueryError | SerializedError) => failure,
+        );
+      // Recorded before, its reply lost: that answer is marked.
+      if (!error || alreadyMarked(error)) {
+        marked += 1;
+        continue;
+      }
+      const status = errorStatus(error);
+      if (status === 400) {
+        refusedIds.push(question.id);
+        continue;
+      }
+      // Time up, a closed quiz, a sheet handed in elsewhere or gone: the answer re-reads the sheet
+      // (quizApi), and the result or "no longer available" takes the place of this message.
+      return {
+        kind: 'stopped',
+        message: sheetErrorMessage(error),
+        waiting: unmarked.length - marked,
+        retry:
+          status === 429 ? ' after the wait' : lostConnection(error) ? ' when the connection is back' : '',
+      };
+    }
+    return refusedIds.length > 0 ? { kind: 'refused', questionIds: refusedIds } : null;
+  }
+
   // Chosen but unmarked answers are marked first: a participant who skipped Mark answer still
   // gets them counted. If one is refused, the sheet stays open and the question says why.
   async function handIn() {
     if (handingIn) return;
-    setDraftsFailed(false);
+    setTrouble(null);
     if (unmarked.length > 0) {
       setMarkingDrafts(true);
-      const results = await Promise.all(
-        unmarked.map((question) =>
-          dispatch(
-            quizApi.endpoints.answer.initiate(
-              { attemptId: attempt.id, questionId: question.id, response: drafts.get(question.id) ?? [] },
-              { fixedCacheKey: answerKey(attempt.id, question.id) },
-            ),
-          )
-            .unwrap()
-            .then(
-              () => null,
-              // Recorded before, its reply lost: that answer is marked.
-              (error: FetchBaseQueryError | SerializedError) => (alreadyMarked(error) ? null : question.id),
-            ),
-        ),
-      );
+      const found = await markDrafts();
       setMarkingDrafts(false);
-      const failed = results.filter((id) => id !== null);
-      if (failed.length > 0) {
+      if (found) {
         setConfirming(false);
-        setDraftsFailed(true);
-        setRefused({ questionId: failed[0]! });
+        setTrouble(found);
+        setRefocus(found.kind === 'refused' ? { questionId: found.questionIds[0]! } : { handIn: true });
         return;
       }
     }
@@ -189,15 +282,13 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
       });
   }
 
-  function focusMarkButton(questionId: string) {
-    const form = document.getElementById(questionFormId(questionId));
-    form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
-  }
-
   useEffect(() => {
-    if (refused) focusMarkButton(refused.questionId);
-  }, [refused]);
+    if (!refocus) return;
+    if ('questionId' in refocus) focusRefused(refocus.questionId);
+    else handInRef.current?.focus();
+  }, [refocus]);
+
+  const numberOf = (questionId: string) => attempt.questions.findIndex((q) => q.id === questionId) + 1;
 
   function showFirstUnmarked() {
     const first = unmarked[0];
@@ -339,7 +430,7 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
             {attempt.questions.length} {attempt.questions.length === 1 ? 'question' : 'questions'}
           </p>
           {attempt.finished ? (
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {attempt.passed === false && attempt.quiz.code ? (
                 <Link to={`/q/${attempt.quiz.code}`} className="btn btn-primary">
                   Start again
@@ -348,6 +439,15 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
               <Link to="/" className="btn btn-secondary">
                 Join another quiz
               </Link>
+              <DeleteSheet
+                attemptId={attempt.id}
+                participantName={attempt.participantName}
+                score={attempt.score}
+                maxScore={attempt.maxScore}
+                offerPrint
+                onDeleted={onDeleted}
+                className="sm:ml-auto"
+              />
             </div>
           ) : confirming && blank > 0 ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -387,6 +487,7 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
                 {blank ? 'Done early? Hand in the sheet to see your score.' : 'All questions are marked.'}
               </p>
               <button
+                ref={handInRef}
                 type="button"
                 className="btn btn-primary"
                 onClick={() => (blank ? setConfirming(true) : void handIn())}
@@ -396,14 +497,36 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
               </button>
             </div>
           )}
-          {draftsFailed && !attempt.finished ? (
+          {trouble?.kind === 'refused' && !attempt.finished ? (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <p role="alert" className="text-pen">
+                {questionNumbers(trouble.questionIds.map(numberOf))} could not be marked, so the sheet is not
+                handed in yet. Change or clear{' '}
+                {trouble.questionIds.length === 1 ? 'that answer' : 'those answers'} as the question says,
+                then hand in again.
+              </p>
+              <button
+                type="button"
+                className="btn btn-quiet -mx-2"
+                onClick={() => focusRefused(trouble.questionIds[0]!)}
+              >
+                Go to question {numberOf(trouble.questionIds[0]!)}
+              </button>
+            </div>
+          ) : trouble?.kind === 'stopped' && !attempt.finished ? (
             <p role="alert" className="mt-3 text-sm text-pen">
-              Some chosen answers could not be marked, so the sheet is not handed in yet. The question says
-              why.
+              {trouble.message} The sheet is not handed in yet, and{' '}
+              {trouble.waiting === 1
+                ? 'your chosen answer is kept'
+                : `your ${trouble.waiting} chosen answers are kept`}
+              : press Hand in the sheet again{trouble.retry}.
             </p>
-          ) : finishing.error ? (
+          ) : finishing.error && !attempt.finished ? (
             <p role="alert" className="mt-3 text-sm text-pen">
               {sheetErrorMessage(finishing.error)}
+              {errorStatus(finishing.error) === 429 || lostConnection(finishing.error)
+                ? ' Your marked answers are safe.'
+                : ''}
             </p>
           ) : null}
         </footer>

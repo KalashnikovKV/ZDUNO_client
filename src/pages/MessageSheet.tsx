@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from '../ui/Logo';
 
@@ -12,6 +12,11 @@ interface MessageSheetProps {
   stamp?: string;
   /** Text of the link back to the join screen. */
   backLabel?: string;
+  /**
+   * The sheet replaced the screen the person was acting on (no navigation, so FocusOnNavigate
+   * does not run): the title takes focus and is read out.
+   */
+  focusTitle?: boolean;
 }
 
 /** A short sheet for loading, missing and closed states, with the way back. */
@@ -22,7 +27,12 @@ export function MessageSheet({
   action,
   stamp,
   backLabel = 'Enter another code',
+  focusTitle,
 }: MessageSheetProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle) titleRef.current?.focus();
+  }, [focusTitle]);
   return (
     <main className="mx-auto min-h-dvh max-w-6xl px-3 pb-8 pt-[12vh] sm:px-6">
       <section className="sheet w-full max-w-[29rem]" aria-busy={busy || undefined}>
@@ -38,7 +48,9 @@ export function MessageSheet({
               {stamp}
             </p>
           ) : null}
-          <h1 className="text-[1.75rem]">{title}</h1>
+          <h1 ref={titleRef} tabIndex={focusTitle ? -1 : undefined} className="text-[1.75rem]">
+            {title}
+          </h1>
           {children ? <p className="mt-2 text-graphite-soft">{children}</p> : null}
           {busy ? null : (
             <div className="mt-7 flex flex-wrap gap-3">

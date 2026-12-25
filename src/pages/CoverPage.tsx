@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   errorMessage,
   errorStatus,
+  fieldError,
   useGetAttemptQuery,
   useGetQuizQuery,
   useStartAttemptMutation,
   type Attempt,
   type EndedBy,
 } from '../api/quizApi';
+import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
 import { forgetAttempt, latestAttemptFor, markFinished, type SavedAttempt } from '../lib/attempts';
 import { cleanCode } from '../lib/code';
 import { useTheme } from '../lib/theme';
@@ -40,6 +42,9 @@ function Cover({ code }: { code: string }) {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [previous, setPrevious] = useState(() => latestAttemptFor(code));
+  // The earlier sheet was deleted from here: say so where it was.
+  const [deleted, setDeleted] = useState<DeleteOutcome | null>(null);
+  const deletedRef = useRef<HTMLParagraphElement>(null);
   // What became of the sheet this device started last: still open, handed in, or gone.
   // Read afresh on every visit: a cached copy may say "open" for a sheet handed in since.
   const { data: earlierData, error: earlierError } = useGetAttemptQuery(previous?.attemptId ?? skipToken, {
@@ -64,6 +69,16 @@ function Cover({ code }: { code: string }) {
   const takenBefore = Boolean(earlier?.finished) || (unfinished && !stillOpen);
   useTheme(quiz?.theme);
   useDocumentTitle(quiz ? `${quiz.title} · ZDUNO` : undefined);
+
+  // The server erased the earlier sheet (or no longer had it); quizApi already forgot its token.
+  function onEarlierDeleted(outcome: DeleteOutcome) {
+    setPrevious(undefined);
+    setDeleted(outcome);
+  }
+  useEffect(() => {
+    // The dialog and its button are gone: the note in their place takes focus and is read out.
+    if (deleted) deletedRef.current?.focus();
+  }, [deleted]);
 
   // A shared device: the earlier sheet is someone else's. Drop its token from this device.
   function forgetEarlier() {
@@ -100,6 +115,7 @@ function Cover({ code }: { code: string }) {
     );
   }
   if (error) {
+    // A 429 carries the server's words: which limit, and how long to wait.
     return (
       <MessageSheet
         title={errorStatus(error) === 429 ? 'Too many tries in a row' : 'Could not open the quiz'}
@@ -114,7 +130,7 @@ function Cover({ code }: { code: string }) {
           </button>
         }
       >
-        {errorStatus(error) === 429 ? 'Wait a minute, then try again.' : errorMessage(error)}
+        {errorMessage(error)}
       </MessageSheet>
     );
   }
@@ -133,6 +149,12 @@ function Cover({ code }: { code: string }) {
     try {
       const result = await start({ code, name: trimmed });
       if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
+      // The server refused the name itself (hidden characters, too long): its words go under it.
+      const refused = 'error' in result ? fieldError(result.error, 'name') : undefined;
+      if (refused) {
+        setNameError(refused);
+        document.getElementById('name')?.focus();
+      }
     } finally {
       starting.current = false;
     }
@@ -183,7 +205,14 @@ function Cover({ code }: { code: string }) {
             attempt={earlier}
             secondsLeft={secondsLeft}
             onForget={forgetEarlier}
+            onDeleted={onEarlierDeleted}
           />
+        ) : deleted ? (
+          <p ref={deletedRef} tabIndex={-1} role="status" className="notice mx-6 mt-6 sm:mx-10">
+            {deleted === 'deleted'
+              ? 'Your sheet is deleted. Your name, answers and score are erased from ZDUNO, and the organizer no longer sees them.'
+              : 'This sheet was already deleted, so nothing is left of it on ZDUNO. This device has forgotten it too.'}
+          </p>
         ) : null}
 
         <form onSubmit={onSubmit} className="px-6 pb-9 pt-7 sm:px-10" noValidate>
@@ -207,7 +236,7 @@ function Cover({ code }: { code: string }) {
               aria-describedby={nameError ? 'name-error' : 'name-hint'}
             />
           </Field>
-          {started.error ? (
+          {started.error && !fieldError(started.error, 'name') ? (
             <p role="alert" className="notice mt-5" data-tone="error">
               {errorMessage(started.error)}
             </p>
@@ -253,11 +282,13 @@ function EarlierSheet({
   attempt,
   secondsLeft,
   onForget,
+  onDeleted,
 }: {
   saved: SavedAttempt;
   attempt?: Attempt;
   secondsLeft: number;
   onForget: () => void;
+  onDeleted: (outcome: DeleteOutcome) => void;
 }) {
   const link = `/a/${saved.attemptId}`;
   if (attempt && !attempt.finished)
@@ -274,7 +305,19 @@ function EarlierSheet({
           {attempt?.finished ? 'See my result' : 'Open my sheet'}
         </Link>
       </div>
-      <ForgetButton onForget={onForget} />
+      <ForgetButton onForget={onForget}>
+        {attempt?.finished ? (
+          // A handed-in sheet can be erased for good, not only forgotten here.
+          <DeleteSheet
+            attemptId={saved.attemptId}
+            participantName={attempt.participantName}
+            score={attempt.score}
+            maxScore={attempt.maxScore}
+            onDeleted={onDeleted}
+            className="-mx-2"
+          />
+        ) : null}
+      </ForgetButton>
     </div>
   );
 }
@@ -311,7 +354,7 @@ function OpenSheet({
  * For a shared phone or kiosk: the next person removes the previous person's sheet from it.
  * It sits right under the main button, so it asks once before forgetting.
  */
-function ForgetButton({ onForget }: { onForget: () => void }) {
+function ForgetButton({ onForget, children }: { onForget: () => void; children?: React.ReactNode }) {
   const [asking, setAsking] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const askRef = useRef<HTMLButtonElement>(null);
@@ -322,14 +365,17 @@ function ForgetButton({ onForget }: { onForget: () => void }) {
   }, [asking]);
   if (!asking) {
     return (
-      <button
-        ref={askRef}
-        type="button"
-        className="btn btn-quiet -mx-2 mt-4 whitespace-normal"
-        onClick={() => setAsking(true)}
-      >
-        Not you? Forget this sheet
-      </button>
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1">
+        <button
+          ref={askRef}
+          type="button"
+          className="btn btn-quiet -mx-2 whitespace-normal"
+          onClick={() => setAsking(true)}
+        >
+          Not you? Forget this sheet
+        </button>
+        {children}
+      </div>
     );
   }
   return (
