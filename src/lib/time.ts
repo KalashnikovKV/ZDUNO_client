@@ -41,3 +41,14 @@ export function useSecondsLeft(clock: ServerClock | undefined, running: boolean)
   const current = Math.max(now, clock.receivedAt);
   return Math.max(0, Math.ceil((Date.parse(clock.deadlineAt) - current - skew) / 1000));
 }
+
+/**
+ * The time left as a tab title shows it: whole minutes (rounded up) while more than a minute
+ * remains, then steps of 10 s. The text changes at most once a minute, then every 10 s, so the
+ * tab title does not flicker with the 250 ms dial.
+ */
+export function tabTimeLeft(seconds: number): string {
+  const safe = Math.max(0, Math.ceil(seconds));
+  if (safe > 60) return `${Math.ceil(safe / 60)} min`;
+  return `${Math.ceil(safe / 10) * 10} s`;
+}

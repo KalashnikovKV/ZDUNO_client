@@ -5,6 +5,7 @@ import { CODE_LENGTH } from '../lib/code';
 import { useTheme } from '../lib/theme';
 import { CodeBoxes } from '../ui/CodeBoxes';
 import { Logo } from '../ui/Logo';
+import { useDocumentTitle } from '../lib/title';
 
 export function JoinPage() {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ export function JoinPage() {
   const incomplete = code.length < CODE_LENGTH;
   // The join page belongs to no company: always the default form green.
   useTheme(undefined);
+  useDocumentTitle('Enter the code · ZDUNO');
 
   return (
     <main className="mx-auto min-h-dvh max-w-6xl px-3 pb-8 pt-[12vh] sm:px-6">

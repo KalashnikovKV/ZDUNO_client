@@ -20,7 +20,8 @@ import { findAttempt, forgetAttempt, markFinished } from '../lib/attempts';
 import { useOnline } from '../lib/online';
 import { questionFormId } from '../lib/sheet';
 import { useTheme } from '../lib/theme';
-import { useSecondsLeft } from '../lib/time';
+import { tabTimeLeft, useSecondsLeft } from '../lib/time';
+import { useDocumentTitle } from '../lib/title';
 import type { AppDispatch, RootState } from '../store';
 import { Logo } from '../ui/Logo';
 import { MessageSheet } from './MessageSheet';
@@ -114,6 +115,8 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const secondsLeft = useSecondsLeft(attempt, !attempt.finished);
   const timeUp = secondsLeft === 0;
+  const name = attempt.quiz.title;
+  useDocumentTitle(attempt.finished ? `Your result · ${name}` : `${tabTimeLeft(secondsLeft)} left · ${name}`);
   const total = (Date.parse(attempt.deadlineAt) - Date.parse(attempt.startedAt)) / 1000;
   const answered = attempt.questions.filter((q) => q.answer).length;
   const blank = attempt.questions.length - answered;
