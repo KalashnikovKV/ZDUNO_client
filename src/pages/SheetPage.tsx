@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
 import type { SerializedError } from '@reduxjs/toolkit';
-import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
+import { QueryStatus, type FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import {
-  errorMessage,
+  alreadyMarked,
+  answerKey,
   errorStatus,
+  quizApi,
+  sheetErrorMessage,
   useFinishMutation,
   useGetAttemptQuery,
   type Attempt,
@@ -12,11 +16,12 @@ import {
 import { QuestionRow } from '../components/QuestionRow';
 import { ResultBlock } from '../components/ResultBlock';
 import { Timer } from '../components/Timer';
-import { findAttempt, forgetAttempt } from '../lib/attempts';
+import { findAttempt, forgetAttempt, markFinished } from '../lib/attempts';
 import { useOnline } from '../lib/online';
 import { questionFormId } from '../lib/sheet';
 import { useTheme } from '../lib/theme';
 import { useSecondsLeft } from '../lib/time';
+import type { AppDispatch, RootState } from '../store';
 import { Logo } from '../ui/Logo';
 import { MessageSheet } from './MessageSheet';
 
@@ -43,6 +48,11 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
   useEffect(() => {
     if (gone) forgetAttempt(attemptId);
   }, [gone, attemptId]);
+  // Handed in: a shared device keeps it for a short while only.
+  const finished = Boolean(attempt?.finished);
+  useEffect(() => {
+    if (finished) markFinished(attemptId);
+  }, [finished, attemptId]);
 
   if (gone) {
     return (
@@ -72,11 +82,11 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
             disabled={isFetching}
             onClick={() => void refetch()}
           >
-            {isFetching ? 'Trying…' : 'Try again'}
+            {isFetching ? 'Loading…' : 'Try again'}
           </button>
         }
       >
-        {errorMessage(error)}
+        {sheetErrorMessage(error)}
       </MessageSheet>
     );
   }
@@ -84,7 +94,23 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
 }
 
 function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
+  const dispatch = useDispatch<AppDispatch>();
   const [finish, finishing] = useFinishMutation();
+  // Chosen answers are being marked on the way to handing in.
+  const [markingDrafts, setMarkingDrafts] = useState(false);
+  const [draftsFailed, setDraftsFailed] = useState(false);
+  // The first question whose mark was refused on hand-in: its button takes focus once enabled again.
+  // A new object per refusal, so the same question takes focus again after a second refusal.
+  const [refused, setRefused] = useState<{ questionId: string } | null>(null);
+  const handingIn = markingDrafts || finishing.isLoading;
+  // An answer on its way to the server: at 0:00 the hand-in waits for it, or it would be lost.
+  // Every answer is keyed by answerKey, so the keys say which sheet it belongs to.
+  const marksInFlight = useSelector((state: RootState) =>
+    Object.entries(state.quizApi.mutations).some(
+      ([key, mutation]) =>
+        key.startsWith(answerKey(attempt.id, '')) && mutation?.status === QueryStatus.pending,
+    ),
+  );
   const [confirming, setConfirming] = useState(false);
   const secondsLeft = useSecondsLeft(attempt, !attempt.finished);
   const timeUp = secondsLeft === 0;
@@ -96,13 +122,13 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
   const [retries, setRetries] = useState(0);
   const top = useRef<HTMLElement>(null);
   const online = useOnline();
-  // Questions with a choice made but not marked yet: handing in would count them as blank.
-  const [drafts, setDrafts] = useState<ReadonlySet<string>>(() => new Set());
-  const onDraft = useCallback((questionId: string, hasDraft: boolean) => {
+  // Questions with a choice made but not marked yet: handing in marks them first.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string[]>>(() => new Map());
+  const onDraft = useCallback((questionId: string, response: string[] | null) => {
     setDrafts((current) => {
-      if (current.has(questionId) === hasDraft) return current;
-      const next = new Set(current);
-      if (hasDraft) next.add(questionId);
+      if (!response && !current.has(questionId)) return current;
+      const next = new Map(current);
+      if (response) next.set(questionId, response);
       else next.delete(questionId);
       return next;
     });
@@ -120,8 +146,39 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unmarked.length]);
 
-  // Handing in a sheet the organizer has removed: re-read it, and the page says it is gone.
-  function handIn() {
+  // Chosen but unmarked answers are marked first: a participant who skipped Mark answer still
+  // gets them counted. If one is refused, the sheet stays open and the question says why.
+  async function handIn() {
+    if (handingIn) return;
+    setDraftsFailed(false);
+    if (unmarked.length > 0) {
+      setMarkingDrafts(true);
+      const results = await Promise.all(
+        unmarked.map((question) =>
+          dispatch(
+            quizApi.endpoints.answer.initiate(
+              { attemptId: attempt.id, questionId: question.id, response: drafts.get(question.id) ?? [] },
+              { fixedCacheKey: answerKey(attempt.id, question.id) },
+            ),
+          )
+            .unwrap()
+            .then(
+              () => null,
+              // Recorded before, its reply lost: that answer is marked.
+              (error: FetchBaseQueryError | SerializedError) => (alreadyMarked(error) ? null : question.id),
+            ),
+        ),
+      );
+      setMarkingDrafts(false);
+      const failed = results.filter((id) => id !== null);
+      if (failed.length > 0) {
+        setConfirming(false);
+        setDraftsFailed(true);
+        setRefused({ questionId: failed[0]! });
+        return;
+      }
+    }
+    // Handing in a sheet the organizer has removed: re-read it, and the page says it is gone.
     finish(attempt.id)
       .unwrap()
       .catch((error: FetchBaseQueryError | SerializedError) => {
@@ -129,19 +186,28 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
       });
   }
 
-  function showFirstUnmarked() {
-    const first = unmarked[0];
-    if (!first) return;
-    setConfirming(false);
-    const form = document.getElementById(questionFormId(first.id));
+  function focusMarkButton(questionId: string) {
+    const form = document.getElementById(questionFormId(questionId));
     form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
   }
 
-  // Time is up: hand the sheet in, as the server would. If that fails (offline, a server
-  // hiccup), try again shortly instead of leaving a sheet at 0:00 without a grade.
   useEffect(() => {
-    if (!timeUp || attempt.finished || autoFinished.current) return;
+    if (refused) focusMarkButton(refused.questionId);
+  }, [refused]);
+
+  function showFirstUnmarked() {
+    const first = unmarked[0];
+    if (!first) return;
+    setConfirming(false);
+    focusMarkButton(first.id);
+  }
+
+  // Time is up: hand the sheet in, as the server would. If that fails (offline, a server
+  // hiccup), try again shortly instead of leaving a sheet at 0:00 without a grade. An answer still
+  // on its way goes first: handed in before it lands, the sheet would refuse it.
+  useEffect(() => {
+    if (!timeUp || attempt.finished || autoFinished.current || marksInFlight) return;
     autoFinished.current = true;
     finish(attempt.id)
       .unwrap()
@@ -155,7 +221,7 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
           setRetries((count) => count + 1);
         }, 5000);
       });
-  }, [timeUp, attempt.finished, attempt.id, finish, reload, retries]);
+  }, [timeUp, attempt.finished, attempt.id, finish, reload, retries, marksInFlight]);
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
   // Show the grade when the sheet becomes finished. Handed in just now, focus goes to the grade too:
@@ -251,7 +317,7 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
             <div className="flex flex-wrap gap-3">
               {attempt.passed === false && attempt.quiz.code ? (
                 <Link to={`/q/${attempt.quiz.code}`} className="btn btn-primary">
-                  Take the quiz again
+                  Start again
                 </Link>
               ) : null}
               <Link to="/" className="btn btn-secondary">
@@ -260,37 +326,34 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
             </div>
           ) : confirming && blank > 0 ? (
             <div className="flex flex-wrap items-center gap-3">
-              {unmarked.length > 0 ? (
-                <p className="mr-auto">
-                  {unmarked.length === 1
-                    ? 'One answer is chosen but not marked: press Mark answer, or it counts as blank.'
-                    : `${unmarked.length} answers are chosen but not marked: press Mark answer, or they count as blank.`}
-                  {otherBlank > 0
-                    ? ` ${otherBlank === 1 ? 'One more question is' : `${otherBlank} more questions are`} blank.`
-                    : ''}
-                </p>
-              ) : (
-                <p className="mr-auto">
-                  {blank === 1 ? 'One question is' : `${blank} questions are`} still blank. Blank answers
-                  score 0.
-                </p>
-              )}
+              <p role="status" className="mr-auto">
+                {unmarked.length > 0
+                  ? `${
+                      unmarked.length === 1
+                        ? 'One chosen answer is not marked yet. Handing in marks it too.'
+                        : `${unmarked.length} chosen answers are not marked yet. Handing in marks them too.`
+                    }${
+                      otherBlank > 0
+                        ? ` ${otherBlank === 1 ? 'One more question is' : `${otherBlank} more questions are`} blank.`
+                        : ''
+                    }`
+                  : `${blank === 1 ? 'One question is' : `${blank} questions are`} still blank. Blank answers score 0.`}
+              </p>
               {unmarked.length > 0 ? (
                 <button type="button" className="btn btn-secondary" onClick={showFirstUnmarked}>
-                  Show me
+                  Show the first unmarked answer
                 </button>
-              ) : (
-                <button type="button" className="btn btn-quiet" onClick={() => setConfirming(false)}>
-                  Keep answering
-                </button>
-              )}
+              ) : null}
+              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(false)}>
+                Keep answering
+              </button>
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={handIn}
-                disabled={finishing.isLoading}
+                onClick={() => void handIn()}
+                disabled={handingIn}
               >
-                Hand in anyway
+                {handingIn ? 'Handing in…' : 'Hand in anyway'}
               </button>
             </div>
           ) : (
@@ -301,16 +364,21 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => (blank ? setConfirming(true) : handIn())}
-                disabled={finishing.isLoading}
+                onClick={() => (blank ? setConfirming(true) : void handIn())}
+                disabled={handingIn}
               >
-                {finishing.isLoading ? 'Handing in…' : 'Hand in the sheet'}
+                {handingIn ? 'Handing in…' : 'Hand in the sheet'}
               </button>
             </div>
           )}
-          {finishing.error ? (
+          {draftsFailed && !attempt.finished ? (
             <p role="alert" className="mt-3 text-sm text-pen">
-              {errorMessage(finishing.error)}
+              Some chosen answers could not be marked, so the sheet is not handed in yet. The question says
+              why.
+            </p>
+          ) : finishing.error ? (
+            <p role="alert" className="mt-3 text-sm text-pen">
+              {sheetErrorMessage(finishing.error)}
             </p>
           ) : null}
         </footer>

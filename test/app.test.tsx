@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -99,6 +99,25 @@ describe('joining', () => {
     expect(screen.getByText('3 min')).toBeInTheDocument();
   });
 
+  it('lets a shared device forget all its sheets', async () => {
+    saveAttempt({ attemptId: 'a', token: 'token', code: 'AB3X9K', name: 'Pat' });
+    renderAt('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Forget all sheets on this device' }));
+    expect(window.localStorage.getItem('zduno.attempts')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('This device no longer keeps any sheets.');
+    expect(
+      screen.queryByRole('button', { name: 'Forget all sheets on this device' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers no forgetting when the device keeps no sheets', async () => {
+    renderAt('/');
+    expect(await screen.findByRole('heading', { name: 'Join a quiz' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Forget all sheets on this device' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('asks for the full code before leaving the page', async () => {
     mockApi({});
     const router = renderAt('/');
@@ -130,6 +149,7 @@ describe('joining', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Enter your name so the organizer can find your result.',
     );
+    expect(screen.getByLabelText('Your name')).toHaveFocus();
 
     await userEvent.type(screen.getByLabelText('Your name'), '  Pat ');
     await userEvent.click(screen.getByRole('button', { name: 'Start the quiz' }));
@@ -154,7 +174,7 @@ describe('a quiz with a pass mark', () => {
 
   it.each([
     [true, 'Passed', 'The pass mark is 80% of the points.'],
-    [false, 'Not passed this time', 'The pass mark is 80% of the points. You can take the quiz again.'],
+    [false, 'Not passed', 'The pass mark is 80% of the points. You can take the quiz again.'],
   ])('shows the server’s verdict (passed: %s)', async (passed, heading, note) => {
     const done = sheet({
       finished: true,
@@ -169,7 +189,7 @@ describe('a quiz with a pass mark', () => {
     renderAt(`/a/${done.id}`);
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
     expect(screen.getByText(note)).toBeInTheDocument();
-    const again = screen.queryByRole('link', { name: 'Take the quiz again' });
+    const again = screen.queryByRole('link', { name: 'Start again' });
     if (passed) expect(again).not.toBeInTheDocument();
     else expect(again).toHaveAttribute('href', '/q/AB3X9K');
   });
@@ -179,7 +199,7 @@ describe('why a sheet ended', () => {
   // Every sheet here ends exactly at its deadline, so only the server's word tells them apart.
   it.each([
     ['handed_in', 'Handed in after 3 min.'],
-    ['time_up', 'Time ran out.'],
+    ['time_up', 'Time is up.'],
     ['closed', 'The organizer closed the quiz before you handed it in.'],
   ] as const)('says so as the server recorded it (%s)', async (endedBy, line) => {
     const done = sheet({ finished: true, endedBy, score: 1 });
@@ -195,6 +215,47 @@ describe('coming back to the cover', () => {
   const save = (attempt: Attempt) =>
     saveAttempt({ attemptId: attempt.id, token: 't'.repeat(43), code: 'AB3X9K', name: 'Pat' });
 
+  it('asks before forgetting the earlier sheet, and keeps it on "Keep it"', async () => {
+    const attempt = sheet();
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    await userEvent.click(await screen.findByRole('button', { name: 'Not you? Forget this sheet' }));
+    expect(screen.getByRole('button', { name: 'Forget the sheet' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByRole('button', { name: 'Not you? Forget this sheet' })).toHaveFocus();
+    expect(screen.getByText('Your sheet is still open')).toBeInTheDocument();
+    expect(window.localStorage.getItem('zduno.attempts')).toContain(attempt.id);
+  });
+
+  it('names the logo link once', async () => {
+    mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, COVER) });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('link', { name: 'ZDUNO, join another quiz' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+  });
+
+  it('keeps a handed-in sheet on the device for two hours only', async () => {
+    const attempt = sheet({ finished: true, finishedAt: new Date().toISOString(), endedBy: 'handed_in' });
+    save(attempt);
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('link', { name: 'See my result' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem('zduno.attempts') ?? '[]')[0].finishedAt).toEqual(
+        expect.any(Number),
+      ),
+    );
+  });
+
   it('puts continuing an open sheet first', async () => {
     const attempt = sheet({
       questions: sheet().questions.map((q, i) =>
@@ -209,7 +270,7 @@ describe('coming back to the cover', () => {
     renderAt('/q/AB3X9K');
     expect(await screen.findByText('Your sheet is still open')).toBeInTheDocument();
     expect(screen.getByText(/Pat, 1 of 3 answered, 3 min left\./)).toBeInTheDocument();
-    const resume = screen.getByRole('link', { name: 'Continue my sheet' });
+    const resume = screen.getByRole('link', { name: 'Open my sheet' });
     expect(resume).toHaveAttribute('href', `/a/${attempt.id}`);
     expect(resume).toHaveClass('btn-primary');
     const again = screen.getByRole('button', { name: 'Start a new sheet' });
@@ -231,9 +292,11 @@ describe('coming back to the cover', () => {
     });
     renderAt('/q/AB3X9K');
     expect(await screen.findByText('Your time is up')).toBeInTheDocument();
-    expect(screen.getByText(/Pat, 0 of 3 answered\. Open the sheet to see your grade\./)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See my grade' })).toHaveAttribute('href', `/a/${attempt.id}`);
-    expect(screen.getByRole('button', { name: 'Take the quiz again' })).toHaveClass('btn-primary');
+    expect(
+      screen.getByText(/Pat, 0 of 3 answered\. Open the sheet to see your result\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See my result' })).toHaveAttribute('href', `/a/${attempt.id}`);
+    expect(screen.getByRole('button', { name: 'Start again' })).toHaveClass('btn-primary');
     expect(screen.queryByText(/the organizer sees both/)).not.toBeInTheDocument();
   });
 
@@ -255,7 +318,7 @@ describe('coming back to the cover', () => {
     renderAt('/q/AB3X9K');
     expect(await screen.findByText(line)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See my result' })).toHaveAttribute('href', `/a/${attempt.id}`);
-    expect(screen.getByRole('button', { name: 'Take the quiz again' })).toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Start again' })).toHaveClass('btn-primary');
   });
 
   it('lets the next person on a shared device forget the earlier sheet', async () => {
@@ -268,8 +331,9 @@ describe('coming back to the cover', () => {
     renderAt('/q/AB3X9K');
     expect(await screen.findByText('Your sheet is still open')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Not you? Forget this sheet' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget the sheet' }));
     expect(screen.queryByText('Your sheet is still open')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Continue my sheet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open my sheet' })).not.toBeInTheDocument();
     expect(window.localStorage.getItem('zduno.attempts')).toBe('[]');
     expect(screen.getByRole('button', { name: 'Start the quiz' })).toHaveClass('btn-primary');
     expect(screen.getByLabelText('Your name')).toHaveFocus();
@@ -285,6 +349,7 @@ describe('coming back to the cover', () => {
     renderAt('/q/AB3X9K');
     expect(await screen.findByRole('link', { name: 'See my result' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Not you? Forget this sheet' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Forget the sheet' }));
     expect(screen.queryByRole('link', { name: 'See my result' })).not.toBeInTheDocument();
     expect(screen.queryByText(/You handed in this quiz/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start the quiz' })).toBeInTheDocument();
@@ -337,7 +402,7 @@ describe('the answer sheet', () => {
     await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
     await userEvent.click(mark);
 
-    const correct = await within(first).findByRole('img', { name: 'Correct' });
+    const correct = await within(first).findByRole('img', { name: 'Correct, 1 point' });
     // Mark answer is gone; keyboard focus stays in this question, on its grade.
     expect(correct.closest('[tabindex="-1"]')).toHaveFocus();
     expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeDisabled();
@@ -351,7 +416,7 @@ describe('the answer sheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
 
     expect(await screen.findByLabelText('Score 1 of 3')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Worth another look' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Few answers correct' })).toBeInTheDocument();
     expect(screen.getByText('Handed in after 41 s.')).toBeInTheDocument();
     expect(screen.getAllByRole('img', { name: 'No answer' })).toHaveLength(2);
     expect(
@@ -380,12 +445,13 @@ describe('the answer sheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
     expect(
       screen.getByText(
-        '2 answers are chosen but not marked: press Mark answer, or they count as blank. One more question is blank.',
+        '2 chosen answers are not marked yet. Handing in marks them too. One more question is blank.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Keep answering' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('2 chosen answers are not marked yet.');
+    expect(screen.getByRole('button', { name: 'Keep answering' })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Show me' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show the first unmarked answer' }));
     expect(within(second).getByRole('button', { name: 'Mark answer' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Hand in the sheet' })).toBeInTheDocument();
     expect(calls.some((call) => call.url.endsWith('/finish'))).toBe(false);
@@ -553,7 +619,7 @@ describe('the answer sheet', () => {
         json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' }),
     });
     renderAt(`/a/${attempt.id}`);
-    expect(await screen.findByText('Time ran out.')).toBeInTheDocument();
+    expect(await screen.findByText('Time is up.')).toBeInTheDocument();
     expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(1);
   });
 
@@ -583,7 +649,7 @@ describe('the answer sheet', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
-    expect(await screen.findByText('Time ran out.')).toBeInTheDocument();
+    expect(await screen.findByText('Time is up.')).toBeInTheDocument();
     expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(2);
   });
 
@@ -652,7 +718,9 @@ describe('the answer sheet', () => {
     const attempt = sheet({ deadlineAt: new Date(Date.now() + 1500).toISOString() });
     saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
     mockApi({
-      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      // The server's clock moves on: a re-read after 0:00 still says the time is up.
+      [`GET /api/public/attempts/${attempt.id}`]: () =>
+        json(200, { ...attempt, serverTime: new Date().toISOString() }),
       [`POST /api/public/attempts/${attempt.id}/answers`]: async () => {
         await new Promise((resolve) => setTimeout(resolve, 2200));
         return json(403, { error: { code: 'time_up', message: 'Time is up.' } });
@@ -776,5 +844,236 @@ describe('long names on a narrow phone', () => {
       expect(element).not.toHaveClass('truncate');
       expect(element).toHaveClass('break-words', 'line-clamp-2');
     }
+  });
+});
+
+describe('handing in chosen answers that were not marked', () => {
+  const finished = (attempt: Attempt) =>
+    json(200, {
+      ...attempt,
+      finished: true,
+      finishedAt: new Date().toISOString(),
+      endedBy: 'handed_in',
+      score: 2,
+      questions: attempt.questions.map((q) => ({
+        ...q,
+        answer: { response: ['x'], correct: q.id !== 'q2' },
+      })),
+    });
+
+  async function chooseAll() {
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    const second = screen.getByRole('heading', { name: /nothing be left/ }).closest('li')!;
+    const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), ' 112 ');
+    return { first, second, third };
+  }
+
+  it('marks them first, then hands in the sheet', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    const order: string[] = [];
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: async (request) => {
+        const body = (await request.json()) as { questionId: string; response: string[] };
+        order.push(`answer ${body.questionId} ${body.response.join(',')}`);
+        // Recorded on an earlier try whose reply was lost: counts as marked.
+        if (body.questionId === 'q3')
+          return json(409, { error: { code: 'already_answered', message: 'Already answered.' } });
+        return json(200, { questionId: body.questionId, correct: true, pointsAwarded: 1, score: 1 });
+      },
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        order.push('finish');
+        return finished(attempt);
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+    await chooseAll();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
+    expect(
+      screen.getByText('3 chosen answers are not marked yet. Handing in marks them too.'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
+
+    expect(await screen.findByLabelText('Score 2 of 3')).toBeInTheDocument();
+    // Each grade is read with its points.
+    expect(screen.getAllByRole('img', { name: 'Correct, 1 point' })).toHaveLength(2);
+    expect(screen.getByRole('img', { name: 'Wrong, 0 points' })).toBeInTheDocument();
+    expect(order).toHaveLength(4);
+    expect(order.slice(0, 3).sort()).toEqual(['answer q1 o2', 'answer q2 o2', 'answer q3 112']);
+    expect(order[3]).toBe('finish');
+  });
+
+  it('keeps the sheet open and shows the error at the question when a mark is refused', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: async (request) => {
+        const body = (await request.json()) as { questionId: string };
+        if (body.questionId === 'q2')
+          return json(400, { error: { code: 'invalid', message: 'Choose at least one option.' } });
+        return json(200, { questionId: body.questionId, correct: true, pointsAwarded: 1, score: 1 });
+      },
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => finished(attempt),
+    });
+    renderAt(`/a/${attempt.id}`);
+    const { second } = await chooseAll();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
+
+    expect(await within(second).findByRole('alert')).toHaveTextContent('Choose at least one option.');
+    expect(within(second).getByRole('button', { name: 'Mark answer' })).toHaveFocus();
+    expect(screen.getByText(/the sheet is not handed in yet/)).toBeInTheDocument();
+    expect(calls.some((call) => call.url.endsWith('/finish'))).toBe(false);
+    expect(screen.getByRole('button', { name: 'Hand in the sheet' })).toBeEnabled();
+  });
+});
+
+describe('marks that cross the network', () => {
+  it('treats a mark already recorded (its reply lost) as marked and re-reads the sheet', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    let recorded = false;
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () =>
+        json(
+          200,
+          recorded
+            ? {
+                ...attempt,
+                score: 1,
+                questions: attempt.questions.map((q) =>
+                  q.id === 'q1' ? { ...q, answer: { response: ['o2'], correct: true } } : q,
+                ),
+              }
+            : attempt,
+        ),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: () => {
+        recorded = true;
+        return json(409, { error: { code: 'already_answered', message: 'You have already answered.' } });
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(within(first).getByRole('button', { name: 'Mark answer' }));
+
+    expect(await within(first).findByRole('img', { name: 'Correct, 1 point' })).toBeInTheDocument();
+    expect(within(first).queryByRole('alert')).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
+  });
+
+  it('waits for a mark on its way before handing in at 0:00', async () => {
+    const attempt = sheet({ deadlineAt: new Date(Date.now() + 1500).toISOString() });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    let answerSettled = false;
+    let finishedAfterAnswer: boolean | undefined;
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2200));
+        answerSettled = true;
+        return json(200, { questionId: 'q1', correct: true, pointsAwarded: 1, score: 1 });
+      },
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        finishedAfterAnswer ??= answerSettled;
+        return json(200, {
+          ...attempt,
+          finished: true,
+          finishedAt: attempt.deadlineAt,
+          endedBy: 'time_up',
+          score: 1,
+          questions: attempt.questions.map((q) =>
+            q.id === 'q1' ? { ...q, answer: { response: ['o2'], correct: true } } : q,
+          ),
+        });
+      },
+    });
+    renderAt(`/a/${attempt.id}`);
+    const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
+    await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await userEvent.click(within(first).getByRole('button', { name: 'Mark answer' }));
+    expect(await screen.findByText('Time is up.', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(finishedAfterAnswer).toBe(true);
+    expect(screen.getByLabelText('Score 1 of 3')).toBeInTheDocument();
+  });
+
+  it.each([408, 429])('tries the hand-in at 0:00 again after %s', async (status) => {
+    const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    let tries = 0;
+    const calls = mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
+        tries += 1;
+        return tries === 1
+          ? json(status, { error: { code: 'later', message: 'Later.' } })
+          : json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' });
+      },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderAt(`/a/${attempt.id}`);
+    await waitFor(() => expect(tries).toBe(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(await screen.findByText('Time is up.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/finish'))).toHaveLength(2);
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+});
+
+describe('a cover that could not be opened', () => {
+  it('offers to try again after a network error', async () => {
+    let reachable = false;
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => {
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return json(200, COVER);
+      },
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('heading', { name: 'Could not open the quiz' })).toBeInTheDocument();
+    expect(screen.getByText(/No connection to ZDUNO/)).toBeInTheDocument();
+    reachable = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: COVER.title })).toBeInTheDocument();
+  });
+
+  it('says to wait after too many tries', async () => {
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () =>
+        json(429, {
+          error: { code: 'too_many_requests', message: 'Too many requests. Try again in 1 minute.' },
+        }),
+    });
+    renderAt('/q/AB3X9K');
+    expect(await screen.findByRole('heading', { name: 'Too many tries in a row' })).toBeInTheDocument();
+    expect(screen.getByText('Wait a minute, then try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('starts one sheet when the name is sent twice in a row', async () => {
+    const attempt = sheet();
+    const calls = mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      'POST /api/public/quizzes/AB3X9K/attempts': async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return json(201, { token: 't'.repeat(43), attempt });
+      },
+    });
+    const router = renderAt('/q/AB3X9K');
+    await userEvent.type(await screen.findByLabelText('Your name'), 'Pat');
+    const form = screen.getByLabelText('Your name').closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/a/${attempt.id}`));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 });

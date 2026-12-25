@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { errorMessage, useAnswerMutation, type SheetQuestion } from '../api/quizApi';
+import {
+  alreadyMarked,
+  answerKey,
+  sheetErrorMessage,
+  useAnswerMutation,
+  type SheetQuestion,
+} from '../api/quizApi';
 import { questionFormId } from '../lib/sheet';
 import { PenMark } from '../ui/PenMark';
 
@@ -17,8 +23,11 @@ interface QuestionRowProps {
   question: SheetQuestion;
   /** The sheet is handed in or time is up. */
   locked: boolean;
-  /** Called when a choice is made or cleared but not yet marked, so the sheet can warn about it. */
-  onDraft?: (questionId: string, hasDraft: boolean) => void;
+  /**
+   * Called when a choice is made or cleared but not yet marked (null), so the sheet can warn about
+   * it and mark it on hand-in.
+   */
+  onDraft?: (questionId: string, response: string[] | null) => void;
 }
 
 /** One question of the answer sheet: timing mark, prompt, bubbles or a text line, grading. */
@@ -26,10 +35,16 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   const uid = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
-  const [mark, { isLoading, error, reset }] = useAnswerMutation();
-
+  // Shared with the sheet: handing in marks a chosen answer too, and its state shows here.
+  const [mark, { isLoading, error: markError, reset }] = useAnswerMutation({
+    fixedCacheKey: answerKey(attemptId, question.id),
+  });
   const answered = question.answer !== null;
-  const disabled = locked || answered || isLoading;
+  // Recorded before, its reply lost: the sheet is re-read and brings the grade; until then, wait.
+  const waiting = !answered && alreadyMarked(markError);
+  const error = alreadyMarked(markError) ? undefined : markError;
+  const busy = isLoading || waiting;
+  const disabled = locked || answered || busy;
   // Mark answer is replaced by the grade (or disabled while marking), so focus would drop to the
   // top of the page. It stays in this question: on the grade, or back on the button after an error.
   const pressed = useRef(false);
@@ -38,11 +53,11 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   const blankRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     // The grade lands in the sheet just after the request settles: wait for it or for an error.
-    if (!pressed.current || isLoading || (!answered && !error)) return;
+    if (!pressed.current || busy || (!answered && !error)) return;
     pressed.current = false;
     // Time ran out while marking: the button gave way to "blank", so focus lands there instead.
     (answered ? verdictRef.current : (markRef.current ?? blankRef.current))?.focus();
-  }, [answered, isLoading, error, locked]);
+  }, [answered, busy, error, locked]);
   const chosen = question.answer?.response ?? (question.type === 'text' ? [typed] : selected);
   const ready = question.type === 'text' ? typed.trim().length > 0 : selected.length > 0;
   const promptId = `${uid}-prompt`;
@@ -56,7 +71,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
           ? selected.filter((id) => id !== optionId)
           : [...selected, optionId];
     setSelected(next);
-    onDraft?.(question.id, next.length > 0);
+    onDraft?.(question.id, next.length > 0 ? next : null);
   }
 
   async function submit(event: React.FormEvent) {
@@ -104,7 +119,8 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
               onChange={(event) => {
                 reset();
                 setTyped(event.target.value);
-                onDraft?.(question.id, event.target.value.trim().length > 0);
+                const trimmed = event.target.value.trim();
+                onDraft?.(question.id, trimmed ? [trimmed] : null);
               }}
               disabled={disabled}
               maxLength={200}
@@ -158,13 +174,13 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
               </span>
             </span>
           ) : (
-            <button ref={markRef} type="submit" className="btn btn-primary" disabled={!ready || isLoading}>
-              {isLoading ? 'Marking…' : 'Mark answer'}
+            <button ref={markRef} type="submit" className="btn btn-primary" disabled={!ready || busy}>
+              {busy ? 'Marking…' : 'Mark answer'}
             </button>
           )}
           {error ? (
             <p role="alert" className="text-sm text-pen">
-              {errorMessage(error)}
+              {sheetErrorMessage(error)}
             </p>
           ) : null}
         </div>
@@ -186,7 +202,8 @@ function Verdict({
     <span ref={ref} tabIndex={-1} className="flex items-center gap-2 outline-offset-4" aria-live="polite">
       <PenMark
         kind={correct ? 'tick' : 'cross'}
-        label={correct ? 'Correct' : 'Wrong'}
+        // The grade is read with its points, as it is seen: a tick and +1.
+        label={correct ? `Correct, ${points} ${points === 1 ? 'point' : 'points'}` : 'Wrong, 0 points'}
         className="h-11 w-11"
       />
       <span className="pen text-[2.5rem]" aria-hidden="true">

@@ -127,8 +127,8 @@ export const quizApi = createApi({
           // The component shows the error; the sheet is re-read below.
         }
       },
-      // Time up, closed quiz or an answer from another tab: re-read the sheet from the server.
-      // A lost connection is not one of them: re-reading would fail too and hide the sheet.
+      // Time up, closed quiz, an answer from another tab, or one recorded whose reply was lost
+      // (409 already_answered): re-read the sheet from the server. A lost connection is not one of them: re-reading would fail too and hide the sheet.
       invalidatesTags: (_result, error, { attemptId }) =>
         error && 'status' in error && typeof error.status === 'number'
           ? [{ type: 'Attempt', id: attemptId }]
@@ -180,10 +180,30 @@ export function errorStatus(error: FetchBaseQueryError | SerializedError | undef
 export function errorMessage(error: FetchBaseQueryError | SerializedError | undefined): string {
   if (!error) return '';
   if ('status' in error) {
+    if (error.status === 429) return 'Too many tries in a row. Wait a minute and try again.';
     const message = (error.data as ApiErrorBody | undefined)?.error?.message;
     if (message) return message;
     if (error.status === 'FETCH_ERROR') return 'No connection to ZDUNO. Check the internet and try again.';
-    if (error.status === 429) return 'Too many tries in a row. Wait a minute and try again.';
   }
   return 'Something went wrong. Try again.';
 }
+
+/** Like errorMessage, for requests about one answer sheet: the participant knows it as a sheet. */
+export function sheetErrorMessage(error: FetchBaseQueryError | SerializedError | undefined): string {
+  const status = errorStatus(error);
+  if (status === 404)
+    return 'This sheet is no longer available. Enter the quiz code again to start a new sheet.';
+  if (status === 410) return 'The organizer closed this quiz. The sheet takes no more answers.';
+  if (errorCode(error) === 'attempt_finished') return 'This sheet is already handed in.';
+  return errorMessage(error);
+}
+
+/**
+ * The answer was recorded, but its reply was lost: marking again is refused as already answered.
+ * That is a marked answer, not an error; the sheet is re-read to show it.
+ */
+export const alreadyMarked = (error: FetchBaseQueryError | SerializedError | undefined) =>
+  errorStatus(error) === 409 && errorCode(error) === 'already_answered';
+
+/** One mutation state per question, shared by its row and by the hand-in that marks it too. */
+export const answerKey = (attemptId: string, questionId: string) => `answer:${attemptId}:${questionId}`;

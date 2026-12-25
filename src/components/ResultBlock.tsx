@@ -13,7 +13,7 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
   // The server says why the sheet ended; the browser's clock is not asked.
   const ending =
     attempt.endedBy === 'time_up'
-      ? 'Time ran out.'
+      ? 'Time is up.'
       : attempt.endedBy === 'closed'
         ? 'The organizer closed the quiz before you handed it in.'
         : `Handed in after ${spoken(took)}.`;
@@ -38,7 +38,7 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
             ? verdictFor(attempt.score, attempt.maxScore)
             : attempt.passed
               ? 'Passed'
-              : 'Not passed this time'}
+              : 'Not passed'}
         </h2>
         {attempt.passPercent === null ? null : (
           <p className="mt-1">

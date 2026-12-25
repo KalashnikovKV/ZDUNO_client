@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   errorMessage,
@@ -10,7 +10,7 @@ import {
   type Attempt,
   type EndedBy,
 } from '../api/quizApi';
-import { forgetAttempt, latestAttemptFor, type SavedAttempt } from '../lib/attempts';
+import { forgetAttempt, latestAttemptFor, markFinished, type SavedAttempt } from '../lib/attempts';
 import { cleanCode } from '../lib/code';
 import { useTheme } from '../lib/theme';
 import { spoken, useSecondsLeft } from '../lib/time';
@@ -26,8 +26,16 @@ export function CoverPage() {
 
 function Cover({ code }: { code: string }) {
   const navigate = useNavigate();
-  const { data: quiz, error, isLoading } = useGetQuizQuery(code, { skip: code.length !== 6 });
+  const {
+    data: quiz,
+    error,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetQuizQuery(code, { skip: code.length !== 6 });
   const [start, started] = useStartAttemptMutation();
+  // A second Enter before the first answer arrives must not start a second sheet.
+  const starting = useRef(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [previous, setPrevious] = useState(() => latestAttemptFor(code));
@@ -43,6 +51,11 @@ function Cover({ code }: { code: string }) {
   useEffect(() => {
     if (previous && earlierGone) forgetAttempt(previous.attemptId);
   }, [previous, earlierGone]);
+  // Handed in: a shared device keeps it for a short while only.
+  const earlierFinished = Boolean(earlier?.finished);
+  useEffect(() => {
+    if (previous && earlierFinished) markFinished(previous.attemptId);
+  }, [previous, earlierFinished]);
   const unfinished = Boolean(earlier && !earlier.finished);
   const secondsLeft = useSecondsLeft(earlier, unfinished);
   // Time ran out on that sheet, though the server may not have closed it yet (grace period).
@@ -83,7 +96,25 @@ function Cover({ code }: { code: string }) {
       </MessageSheet>
     );
   }
-  if (error) return <MessageSheet title="Could not open the quiz">{errorMessage(error)}</MessageSheet>;
+  if (error) {
+    return (
+      <MessageSheet
+        title={errorStatus(error) === 429 ? 'Too many tries in a row' : 'Could not open the quiz'}
+        action={
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            {isFetching ? 'Loading…' : 'Try again'}
+          </button>
+        }
+      >
+        {errorStatus(error) === 429 ? 'Wait a minute, then try again.' : errorMessage(error)}
+      </MessageSheet>
+    );
+  }
   if (isLoading || !quiz) return <MessageSheet title="Opening the quiz…" busy />;
 
   async function onSubmit(event: React.FormEvent) {
@@ -91,19 +122,29 @@ function Cover({ code }: { code: string }) {
     const trimmed = name.trim();
     if (!trimmed) {
       setNameError('Enter your name so the organizer can find your result.');
+      document.getElementById('name')?.focus();
       return;
     }
-    const result = await start({ code, name: trimmed });
-    if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      const result = await start({ code, name: trimmed });
+      if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
+    } finally {
+      starting.current = false;
+    }
   }
 
   return (
     <main className="grid min-h-dvh place-items-center px-3 py-8 sm:px-6">
       <section className="sheet w-full max-w-[36rem]">
         <header className="flex items-center justify-between gap-4 border-b-2 border-graphite px-6 py-4 sm:px-10">
-          <Link to="/" className="inline-flex shrink-0 items-center pointer-coarse:min-h-11">
+          <Link
+            to="/"
+            aria-label="ZDUNO, join another quiz"
+            className="inline-flex shrink-0 items-center pointer-coarse:min-h-11"
+          >
             <Logo className="text-[1.75rem]" />
-            <span className="sr-only">, join another quiz</span>
           </Link>
           <span className="condensed line-clamp-2 min-w-0 text-right text-lg break-words text-graphite-soft">
             {quiz.companyName}
@@ -180,7 +221,7 @@ function Cover({ code }: { code: string }) {
               : stillOpen
                 ? 'Start a new sheet'
                 : takenBefore
-                  ? 'Take the quiz again'
+                  ? 'Start again'
                   : 'Start the quiz'}
           </button>
           <p className="mt-3 text-center text-sm text-graphite-soft">
@@ -250,21 +291,57 @@ function OpenSheet({
       <p className="font-semibold">{timeUp ? 'Your time is up' : 'Your sheet is still open'}</p>
       <p className="break-words">
         {attempt.participantName}, {answered} of {attempt.questions.length} answered
-        {timeUp ? '. Open the sheet to see your grade.' : `, ${spoken(secondsLeft)} left.`}
+        {timeUp ? '. Open the sheet to see your result.' : `, ${spoken(secondsLeft)} left.`}
       </p>
       <Link to={link} className={`btn mt-3 w-full ${timeUp ? 'btn-secondary' : 'btn-primary'}`}>
-        {timeUp ? 'See my grade' : 'Continue my sheet'}
+        {timeUp ? 'See my result' : 'Open my sheet'}
       </Link>
       <ForgetButton onForget={onForget} />
     </div>
   );
 }
 
-/** For a shared phone or kiosk: the next person removes the previous person's sheet from it. */
+/**
+ * For a shared phone or kiosk: the next person removes the previous person's sheet from it.
+ * It sits right under the main button, so it asks once before forgetting.
+ */
 function ForgetButton({ onForget }: { onForget: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const askRef = useRef<HTMLButtonElement>(null);
+  const answered = useRef(false);
+  useEffect(() => {
+    if (asking) confirmRef.current?.focus();
+    else if (answered.current) askRef.current?.focus();
+  }, [asking]);
+  if (!asking) {
+    return (
+      <button
+        ref={askRef}
+        type="button"
+        className="btn btn-quiet -mx-2 mt-4 whitespace-normal"
+        onClick={() => setAsking(true)}
+      >
+        Not you? Forget this sheet
+      </button>
+    );
+  }
   return (
-    <button type="button" className="btn btn-quiet -mx-2 mt-2 whitespace-normal" onClick={onForget}>
-      Not you? Forget this sheet
-    </button>
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <p className="mr-auto">Forget this sheet on this device? The organizer keeps it.</p>
+      <button ref={confirmRef} type="button" className="btn btn-secondary" onClick={onForget}>
+        Forget the sheet
+      </button>
+      <button
+        type="button"
+        className="btn btn-quiet"
+        onClick={() => {
+          answered.current = true;
+          setAsking(false);
+        }}
+      >
+        Keep it
+      </button>
+    </div>
   );
 }
