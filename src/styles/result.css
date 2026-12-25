@@ -1,0 +1,99 @@
+/*
+ * The result: a rubber stamp over the score, and a print-out of it.
+ * The stamp is part of grading, so a pass is in red pen; a fail stays graphite (DESIGN.md).
+ * The rough edge is a mask from public/stamp-edge.svg, loaded under the CSP's img-src 'self'.
+ */
+.stamp {
+  display: inline-block;
+  border: 3px solid currentColor;
+  border-radius: 4px;
+  padding: 0.15em 0.6em;
+  color: var(--color-pen);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+  -webkit-mask: url('/stamp-edge.svg') center / 100% 100% no-repeat;
+  mask: url('/stamp-edge.svg') center / 100% 100% no-repeat;
+  animation: stamp-thud 200ms cubic-bezier(0.3, 0, 0.4, 1) both;
+}
+
+.stamp[data-passed='false'] {
+  color: var(--color-graphite);
+}
+
+@keyframes stamp-thud {
+  0% {
+    opacity: 0;
+    transform: rotate(-6deg) scale(1.25);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-6deg) scale(0.96);
+  }
+  100% {
+    transform: rotate(-6deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp {
+    animation: none;
+  }
+}
+
+.result-print-only {
+  display: none;
+}
+
+/* Printed, the result becomes a one-page certificate: quiz, name, date, score and stamp. */
+@media print {
+  @page {
+    size: A5;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff;
+  }
+
+  main:has(.result-sheet) {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sheet:has(> .result-sheet) {
+    border: 0;
+    box-shadow: none;
+    min-height: 0;
+  }
+
+  .sheet:has(> .result-sheet) > :not(.result-sheet),
+  .result-no-print {
+    display: none !important;
+  }
+
+  .result-sheet {
+    border: 0;
+    padding: 0;
+    break-inside: avoid;
+  }
+
+  .result-print-only {
+    display: block;
+    width: 100%;
+  }
+
+  .result-sheet,
+  .stamp {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .stamp {
+    animation: none;
+  }
+}
