@@ -78,7 +78,8 @@ export function DeleteSheet({
         <p>
           ZDUNO erases the sheet of <strong className="font-semibold text-graphite">{participantName}</strong>
           : the name, every answer and the score{score === null ? '' : ` (${score} of ${maxScore} points)`}.
-          The organizer no longer sees it in the results, and this device forgets it too.
+          The organizer no longer sees it in the results, only that one more sheet was deleted, and this
+          device forgets it too.
         </p>
         <p>
           This cannot be undone. A results file the organizer downloaded before stays with them.
