@@ -27,7 +27,8 @@ export const API = {
   tooManyPerSheet: (seconds: number) => `Too many requests for this sheet. Wait ${seconds} s and try again.`,
   tooManyStarts: (seconds: number) =>
     `Too many people are starting this quiz right now. Wait ${seconds} s and try again.`,
-  tooManyBadTokens: 'Too many requests for sheets that do not exist. Wait a minute and try again.',
+  tooManyBadTokens:
+    'Too many requests from your network for sheets that are not on ZDUNO. Wait a minute and try again.',
 } as const;
 
 /** Replaces fetch with handlers keyed by "METHOD /path"; unknown routes answer 404 as the API does. */
