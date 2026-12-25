@@ -1,0 +1,108 @@
+/* Join and message screens: a blank form lying on the desk, top-left, with registration marks. */
+.join-sheet {
+  position: relative;
+  --mark: var(--color-graphite);
+}
+
+.join-sheet::before,
+.join-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  height: 0.75rem;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--mark), var(--mark)) 0 0 / 0.75rem 1.5px no-repeat,
+    linear-gradient(var(--mark), var(--mark)) 0 0 / 1.5px 0.75rem no-repeat,
+    linear-gradient(var(--mark), var(--mark)) 100% 0 / 0.75rem 1.5px no-repeat,
+    linear-gradient(var(--mark), var(--mark)) 100% 0 / 1.5px 0.75rem no-repeat;
+}
+
+.join-sheet::before {
+  bottom: auto;
+}
+
+.join-sheet::after {
+  top: auto;
+  background-position:
+    0 100%,
+    0 100%,
+    100% 100%,
+    100% 100%;
+}
+
+.form-line {
+  color: var(--color-form);
+  font-stretch: 82%;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* A rubber stamp pressed onto the sheet: the quiz no longer takes answers. */
+.stamp-closed {
+  display: inline-block;
+  border: 2px solid var(--color-pen);
+  border-radius: 2px;
+  padding: 0.1rem 0.6rem;
+  color: var(--color-pen);
+  font-stretch: 82%;
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  transform: rotate(-3deg);
+}
+
+/* Answer sheet: timing marks run along the left edge, the score goes in the margin box. */
+.timing-mark--edge {
+  position: absolute;
+  left: -1px;
+  top: 1.6rem;
+  width: 0.75rem;
+  height: 1.25rem;
+  border-left: 0;
+  border-radius: 0 1px 1px 0;
+}
+
+.score-box {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1.5px solid var(--color-form-line);
+  border-radius: var(--radius-field);
+}
+
+.pen-on-bubble {
+  position: absolute;
+  inset: -0.4rem;
+  width: calc(100% + 0.8rem);
+  height: calc(100% + 0.8rem);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .choice-row:not(:has(:disabled)):hover {
+    background: var(--color-form-tint);
+  }
+}
+
+.bubble-sm {
+  --bubble-size: 1.25rem;
+}
+
+.howto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 1.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--color-form-line);
+}
+
+.imprint {
+  color: var(--color-form);
+  font-stretch: 82%;
+  font-size: 0.75rem;
+}
