@@ -98,16 +98,17 @@ function Cover({ code }: { code: string }) {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center px-3 py-8 sm:px-6">
-      <section className="sheet w-full max-w-[36rem]">
+    <main className="mx-auto w-full max-w-6xl px-3 pt-4 pb-10 sm:px-6 sm:pt-[12vh]">
+      <section className="sheet cover w-full max-w-[40rem]">
         <header className="flex items-center justify-between gap-4 border-b-2 border-graphite px-6 py-4 sm:px-10">
           <Link to="/" className="inline-flex shrink-0 items-center pointer-coarse:min-h-11">
             <Logo className="text-[1.75rem]" />
             <span className="sr-only">, join another quiz</span>
           </Link>
-          <span className="condensed line-clamp-2 min-w-0 text-right text-lg break-words text-graphite-soft">
-            {quiz.companyName}
-          </span>
+          <p className="text-right">
+            <span className="label">Quiz code</span>
+            <span className="cover-code condensed tabular text-lg font-semibold">{code}</span>
+          </p>
         </header>
 
         <div className="px-6 pt-8 sm:px-10">
@@ -117,20 +118,17 @@ function Cover({ code }: { code: string }) {
           ) : null}
         </div>
 
-        <dl
-          className={`mx-6 mt-7 grid gap-px overflow-hidden rounded-[4px] border border-form-line bg-form-line sm:mx-10 ${
-            quiz.passPercent === null ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
-          }`}
-        >
+        <dl className="cover-fields mx-6 mt-7 sm:mx-10">
           {[
+            ['Company', quiz.companyName],
             ['Questions', String(quiz.questionCount)],
             ['Time limit', spoken(quiz.timeLimitSeconds)],
             ['Points', String(quiz.maxScore)],
-            ...(quiz.passPercent === null ? [] : [['Pass mark', `${quiz.passPercent}%`]]),
+            ['Pass mark', quiz.passPercent === null ? 'None' : `${quiz.passPercent}%`],
           ].map(([label, value]) => (
-            <div key={label} className="bg-sheet px-3 py-2.5 sm:px-4">
+            <div key={label} className="cover-field">
               <dt className="label">{label}</dt>
-              <dd className="condensed tabular text-xl font-semibold">{value}</dd>
+              <dd className="cover-value condensed tabular text-xl font-semibold">{value}</dd>
             </div>
           ))}
         </dl>
@@ -153,7 +151,7 @@ function Cover({ code }: { code: string }) {
           >
             <input
               id="name"
-              className="input text-lg"
+              className="input cover-line text-xl"
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
@@ -170,20 +168,25 @@ function Cover({ code }: { code: string }) {
               {errorMessage(started.error)}
             </p>
           ) : null}
-          <button
-            type="submit"
-            className={`btn mt-7 w-full ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
-            disabled={started.isLoading}
-          >
-            {started.isLoading
-              ? 'Starting…'
-              : stillOpen
-                ? 'Start a new sheet'
-                : takenBefore
-                  ? 'Take the quiz again'
-                  : 'Start the quiz'}
-          </button>
-          <p className="mt-3 text-center text-sm text-graphite-soft">
+          <div className="cover-foot mt-8">
+            <p className="condensed text-lg font-semibold text-form">
+              Do not turn the page until you are ready.
+            </p>
+            <button
+              type="submit"
+              className={`btn w-full sm:w-auto ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
+              disabled={started.isLoading}
+            >
+              {started.isLoading
+                ? 'Starting…'
+                : stillOpen
+                  ? 'Start a new sheet'
+                  : takenBefore
+                    ? 'Take the quiz again'
+                    : 'Start the quiz'}
+            </button>
+          </div>
+          <p className="mt-3 text-sm text-graphite-soft">
             {stillOpen
               ? 'A new sheet does not replace the open one: the organizer sees both.'
               : 'The timer starts when you press Start. Each answer is final once marked.'}
