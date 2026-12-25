@@ -163,7 +163,7 @@ function Cover({ code }: { code: string }) {
   return (
     <main className="mx-auto min-h-dvh w-full max-w-6xl sm:px-6 sm:pt-[12vh] sm:pb-10">
       <section className="sheet cover min-h-dvh w-full max-w-[40rem] border-x-0 sm:min-h-0 sm:border-x">
-        <header className="flex items-center justify-between gap-4 border-b-2 border-graphite px-6 py-4 sm:px-10">
+        <header className="flex items-center justify-between gap-4 border-b-2 border-rule px-6 py-4 sm:px-10">
           <Link
             to="/"
             aria-label="ZDUNO, join another quiz"

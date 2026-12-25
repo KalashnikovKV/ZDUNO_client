@@ -22,7 +22,7 @@ export function JoinPage() {
   return (
     <main className="mx-auto min-h-dvh max-w-6xl px-3 pb-8 pt-[12vh] sm:px-6">
       <section className="sheet join-sheet w-full max-w-[29rem]">
-        <header className="border-b-2 border-graphite px-6 pb-5 pt-7 sm:px-9">
+        <header className="border-b-2 border-rule px-6 pb-5 pt-7 sm:px-9">
           <Logo className="text-[3.25rem]" />
           <p className="form-line mt-3">Answer sheet · Form ZD-00 · Sheet 1/1</p>
         </header>

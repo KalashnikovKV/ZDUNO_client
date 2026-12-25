@@ -344,7 +344,7 @@ function Sheet({
           <span>Form{attempt.quiz.code ? ` ${attempt.quiz.code}` : ''}</span>
           <span>Sheet 1/1</span>
         </p>
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b-2 border-graphite bg-sheet px-5 py-3 sm:px-10 [@media(max-height:500px)]:static">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b-2 border-rule bg-sheet px-5 py-3 sm:px-10 [@media(max-height:500px)]:static">
           <div className="flex min-w-0 items-baseline gap-3">
             <Logo className="text-[1.625rem]" />
             <span className="condensed line-clamp-2 min-w-0 break-words text-graphite-soft">
@@ -424,7 +424,7 @@ function Sheet({
           ))}
         </ol>
 
-        <footer className="border-t-2 border-graphite px-5 py-6 sm:px-10">
+        <footer className="border-t-2 border-rule px-5 py-6 sm:px-10">
           <p className="imprint mb-4">
             ZDUNO answer sheet · {attempt.quiz.companyName} · Form {attempt.quiz.code ?? 'ZD-00'} ·{' '}
             {attempt.questions.length} {attempt.questions.length === 1 ? 'question' : 'questions'}
