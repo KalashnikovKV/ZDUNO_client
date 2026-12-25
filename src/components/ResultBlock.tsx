@@ -23,7 +23,7 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
   return (
     <section
       aria-labelledby="result-title"
-      className="result-sheet flex flex-wrap items-center gap-x-8 gap-y-4 border-t-2 border-graphite px-5 py-8 sm:px-10"
+      className="result-sheet flex flex-wrap items-center gap-x-8 gap-y-4 border-t-2 border-rule px-5 py-8 sm:px-10"
     >
       <dl className="result-print-only">
         <dt className="label">Quiz</dt>
