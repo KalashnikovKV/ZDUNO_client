@@ -84,6 +84,7 @@ function Cover({ code }: { code: string }) {
     return (
       <MessageSheet
         title="This quiz is closed"
+        stamp="CLOSED"
         action={
           previous && earlier?.finished ? (
             <Link to={`/a/${previous.attemptId}`} className="btn btn-primary">
@@ -92,7 +93,7 @@ function Cover({ code }: { code: string }) {
           ) : null
         }
       >
-        The organizer has stopped taking answers. Ask for a new code.
+        This quiz is closed for answers. Ask the organizer for a new code.
       </MessageSheet>
     );
   }
