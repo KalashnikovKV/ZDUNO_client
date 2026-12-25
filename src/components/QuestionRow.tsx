@@ -7,16 +7,8 @@ import {
   useAnswerMutation,
   type SheetQuestion,
 } from '../api/quizApi';
-import { questionFormId } from '../lib/sheet';
-import { PenMark } from '../ui/PenMark';
-
-const LETTERS = 'ABCDEFGHIJ';
-
-const HOW_TO: Record<SheetQuestion['type'], string> = {
-  single: 'Choose one',
-  multiple: 'Choose all that apply',
-  text: 'Type the answer',
-};
+import { markOf } from '../lib/sheet';
+import { Blank, Choices, QuestionFrame, TypedLine, Verdict } from './QuestionParts';
 
 interface QuestionRowProps {
   attemptId: string;
@@ -24,6 +16,8 @@ interface QuestionRowProps {
   question: SheetQuestion;
   /** The sheet is handed in or time is up. */
   locked: boolean;
+  /** The server shows marks on this sheet: a blank is crossed out in red pen. */
+  penMarks: boolean;
   /**
    * Called when a choice is made or cleared but not yet marked (null), so the sheet can warn about
    * it and mark it on hand-in.
@@ -31,8 +25,11 @@ interface QuestionRowProps {
   onDraft?: (questionId: string, response: string[] | null) => void;
 }
 
-/** One question of the answer sheet: timing mark, prompt, bubbles or a text line, grading. */
-export function QuestionRow({ attemptId, number, question, locked, onDraft }: QuestionRowProps) {
+/**
+ * One question of a sheet with instant feedback: choose, press Mark answer, and the server's mark
+ * is written in red pen at once. A marked answer is final.
+ */
+export function QuestionRow({ attemptId, number, question, locked, penMarks, onDraft }: QuestionRowProps) {
   const uid = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
@@ -64,7 +61,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
     // A refused typed answer is fixed in its line. Time ran out while marking: the button gave
     // way to "blank", so focus lands there instead.
     (answered
-      ? verdictRef.current
+      ? (verdictRef.current ?? blankRef.current)
       : lineError && !locked
         ? lineRef.current
         : (markRef.current ?? blankRef.current)
@@ -73,6 +70,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   const chosen = question.answer?.response ?? (question.type === 'text' ? [typed] : selected);
   const ready = question.type === 'text' ? typed.trim().length > 0 : selected.length > 0;
   const promptId = `${uid}-prompt`;
+  const correct = markOf(question, penMarks);
 
   function toggle(optionId: string) {
     reset();
@@ -98,146 +96,57 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   }
 
   return (
-    <li className="relative grid grid-cols-[3.25rem_1fr] border-t border-form-line sm:grid-cols-[4rem_1fr]">
-      <span
-        className="timing-mark timing-mark--edge"
-        data-filled={answered || undefined}
-        aria-hidden="true"
-      />
-      <div className="flex flex-col items-center gap-3 pt-5">
-        <span className="condensed tabular text-[1.75rem] leading-none font-bold text-form">{number}</span>
-        <span className="score-box" aria-hidden="true">
-          {question.answer ? (
-            <span className="pen text-[1.75rem]">{question.answer.correct ? question.points : 0}</span>
-          ) : null}
-        </span>
-        <span className="label text-xs">/ {question.points}</span>
-      </div>
+    <QuestionFrame
+      question={question}
+      penMarks={penMarks}
+      number={number}
+      filled={answered}
+      promptId={promptId}
+      onSubmit={submit}
+    >
+      {question.type === 'text' ? (
+        <TypedLine
+          id={`${uid}-text`}
+          inputRef={lineRef}
+          value={chosen[0] ?? ''}
+          disabled={disabled}
+          error={lineError}
+          onChange={(value) => {
+            reset();
+            setTyped(value);
+            const trimmed = value.trim();
+            onDraft?.(question.id, trimmed ? [trimmed] : null);
+          }}
+        />
+      ) : (
+        <Choices
+          question={question}
+          penMarks={penMarks}
+          name={`${uid}-choice`}
+          chosen={chosen}
+          disabled={disabled}
+          onToggle={toggle}
+        />
+      )}
 
-      <form
-        id={questionFormId(question.id)}
-        onSubmit={submit}
-        className="min-w-0 scroll-mt-20 py-6 pr-5 sm:pr-10"
-        aria-labelledby={promptId}
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id={promptId} className="max-w-[60ch] text-[1.1875rem] sm:text-xl">
-            {question.prompt}
-          </h2>
-          <p className="label">{HOW_TO[question.type]}</p>
-        </div>
-
-        {question.type === 'text' ? (
-          <div className="mt-4 max-w-md">
-            <label htmlFor={`${uid}-text`} className="sr-only">
-              Your answer
-            </label>
-            <input
-              ref={lineRef}
-              id={`${uid}-text`}
-              className="input input-line"
-              aria-invalid={lineError ? true : undefined}
-              aria-describedby={lineError ? `${uid}-text-error` : undefined}
-              value={chosen[0] ?? ''}
-              onChange={(event) => {
-                reset();
-                setTyped(event.target.value);
-                const trimmed = event.target.value.trim();
-                onDraft?.(question.id, trimmed ? [trimmed] : null);
-              }}
-              disabled={disabled}
-              maxLength={200}
-              autoComplete="off"
-              placeholder="Your answer"
-            />
-            {lineError ? (
-              <p id={`${uid}-text-error`} role="alert" className="mt-1.5 text-sm text-pen">
-                {lineError}
-              </p>
-            ) : null}
-          </div>
+      <div className="mt-4 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        {question.answer ? (
+          correct === null ? null : (
+            <Verdict ref={verdictRef} correct={correct} points={question.points} />
+          )
+        ) : locked ? (
+          <Blank ref={blankRef} pen={penMarks} />
         ) : (
-          <fieldset className="band-rows mt-3 grid" disabled={disabled}>
-            <legend className="sr-only">{HOW_TO[question.type]}</legend>
-            {question.options.map((option, index) => {
-              const isChosen = chosen.includes(option.id);
-              return (
-                <label
-                  key={option.id}
-                  className={`choice-row flex items-center gap-3 px-2 py-1.5 ${disabled ? '' : 'cursor-pointer'}`}
-                >
-                  <input
-                    type={question.type === 'single' ? 'radio' : 'checkbox'}
-                    name={`${uid}-choice`}
-                    value={option.id}
-                    checked={isChosen}
-                    onChange={() => toggle(option.id)}
-                    className="peer sr-only"
-                  />
-                  <span className="relative inline-flex">
-                    <span
-                      className="bubble peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-form"
-                      data-marked={isChosen || undefined}
-                      data-shape={question.type === 'multiple' ? 'square' : undefined}
-                      aria-hidden="true"
-                    >
-                      <span>{LETTERS[index]}</span>
-                    </span>
-                    {question.answer && isChosen ? (
-                      <PenMark kind={question.answer.correct ? 'tick' : 'cross'} className="pen-on-bubble" />
-                    ) : null}
-                  </span>
-                  <span className="min-w-0">{option.text}</span>
-                </label>
-              );
-            })}
-          </fieldset>
+          <button ref={markRef} type="submit" className="btn btn-primary" disabled={!ready || busy}>
+            {busy ? 'Marking…' : 'Mark answer'}
+          </button>
         )}
-
-        <div className="mt-4 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
-          {question.answer ? (
-            <Verdict ref={verdictRef} correct={question.answer.correct} points={question.points} />
-          ) : locked ? (
-            <span ref={blankRef} tabIndex={-1} className="flex items-center gap-2 outline-offset-4">
-              <PenMark kind="cross" label="No answer" className="h-10 w-10" />
-              <span className="pen text-[2.25rem]" aria-hidden="true">
-                blank
-              </span>
-            </span>
-          ) : (
-            <button ref={markRef} type="submit" className="btn btn-primary" disabled={!ready || busy}>
-              {busy ? 'Marking…' : 'Mark answer'}
-            </button>
-          )}
-          {error && !lineError ? (
-            <p role="alert" className="text-sm text-pen">
-              {sheetErrorMessage(error)}
-            </p>
-          ) : null}
-        </div>
-      </form>
-    </li>
-  );
-}
-
-function Verdict({
-  correct,
-  points,
-  ref,
-}: {
-  correct: boolean;
-  points: number;
-  ref?: React.Ref<HTMLSpanElement>;
-}) {
-  return (
-    <span ref={ref} tabIndex={-1} className="flex items-center gap-2 outline-offset-4" aria-live="polite">
-      <PenMark
-        kind={correct ? 'tick' : 'cross'}
-        // The grade is read with its points: the score box in the margin shows them, hidden from
-        // screen readers, so the tick says them.
-        label={correct ? `Correct, ${points} ${points === 1 ? 'point' : 'points'}` : 'Wrong, 0 points'}
-        className="h-11 w-11"
-      />
-    </span>
+        {error && !lineError ? (
+          <p role="alert" className="text-sm text-pen">
+            {sheetErrorMessage(error)}
+          </p>
+        ) : null}
+      </div>
+    </QuestionFrame>
   );
 }

@@ -8,7 +8,8 @@ export type DeleteOutcome = 'deleted' | 'gone';
 interface DeleteSheetProps {
   attemptId: string;
   participantName: string;
-  score: number;
+  /** Null while the server keeps the marks hidden: the dialog names no points then. */
+  score: number | null;
   maxScore: number;
   /** On the result screen the print button is right there: suggest printing first. */
   offerPrint?: boolean;
@@ -76,8 +77,8 @@ export function DeleteSheet({
       >
         <p>
           ZDUNO erases the sheet of <strong className="font-semibold text-graphite">{participantName}</strong>
-          : the name, every answer and the score ({score} of {maxScore} points). The organizer no longer sees
-          it in the results, and this device forgets it too.
+          : the name, every answer and the score{score === null ? '' : ` (${score} of ${maxScore} points)`}.
+          The organizer no longer sees it in the results, and this device forgets it too.
         </p>
         <p>
           This cannot be undone. A results file the organizer downloaded before stays with them.

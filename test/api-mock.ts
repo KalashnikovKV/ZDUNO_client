@@ -29,7 +29,19 @@ export const API = {
     `Too many people are starting this quiz right now. Wait ${seconds} s and try again.`,
   tooManyBadTokens:
     'Too many requests from your network for sheets that are not on ZDUNO. Wait a minute and try again.',
+  // Added with the contract of 2026-12-25 (marks later, participant ID). The ID refusals come as
+  // 400 participant_id_required / participant_id_not_asked with details on path 'participantId'.
+  answerFinal: 'Answers in this quiz are final once marked.',
+  idMissing: (label: string) => `Fill in "${label}".`,
+  idNotAsked: 'This quiz does not ask for an ID.',
+  alreadyHandedIn: 'This sheet is already handed in. Open it to see the result.',
 } as const;
+
+/** What the API answers to a saved answer in the modes that mark later: no mark, no score. */
+export const saved = (questionId: string) => json(200, { questionId, saved: true });
+
+/** A cleared answer (DELETE …/answers/:questionId). */
+export const cleared = () => new Response(null, { status: 204 });
 
 /** Replaces fetch with handlers keyed by "METHOD /path"; unknown routes answer 404 as the API does. */
 export function mockApi(routes: Record<string, Handler>) {

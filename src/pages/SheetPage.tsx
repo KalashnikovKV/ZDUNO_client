@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type { SerializedError } from '@reduxjs/toolkit';
@@ -9,6 +9,9 @@ import {
   errorStatus,
   lostConnection,
   quizApi,
+  saveKey,
+  saveOutcome,
+  savesAsYouGo,
   sheetErrorMessage,
   useFinishMutation,
   useGetAttemptQuery,
@@ -17,8 +20,10 @@ import {
 import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
 import { QuestionRow } from '../components/QuestionRow';
 import { ResultBlock } from '../components/ResultBlock';
+import { SavedQuestionRow } from '../components/SavedQuestionRow';
 import { Timer } from '../components/Timer';
 import { findAttempt, forgetAttempt, markFinished } from '../lib/attempts';
+import { AnswerSaver, type Failure, type SaveTrouble } from '../lib/autosave';
 import { useOnline } from '../lib/online';
 import { questionFormId } from '../lib/sheet';
 import { useTheme } from '../lib/theme';
@@ -55,11 +60,13 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
   useEffect(() => {
     if (gone) forgetAttempt(attemptId);
   }, [gone, attemptId]);
-  // Handed in: a shared device keeps it for a short while only.
+  // Handed in: a shared device keeps it for a short while only, or a week while the marks are
+  // hidden until the quiz closes.
   const finished = Boolean(attempt?.finished);
+  const awaitingMarks = attempt?.marks === 'hidden';
   useEffect(() => {
-    if (finished) markFinished(attemptId);
-  }, [finished, attemptId]);
+    if (finished) markFinished(attemptId, awaitingMarks);
+  }, [finished, awaitingMarks, attemptId]);
 
   if (deleted === 'deleted') {
     return (
@@ -130,6 +137,23 @@ type DraftTrouble =
       retry: '' | ' after the wait' | ' when the connection is back';
     };
 
+const RETRY_AFTER: Record<Failure, '' | ' after the wait' | ' when the connection is back'> = {
+  limit: ' after the wait',
+  network: ' when the connection is back',
+  server: '',
+};
+
+/** The saver's trouble in the words of the hand-in. */
+const fromSaver = (trouble: SaveTrouble): DraftTrouble =>
+  trouble.kind === 'refused'
+    ? trouble
+    : {
+        kind: 'stopped',
+        message: trouble.message,
+        waiting: trouble.waiting,
+        retry: trouble.failure ? RETRY_AFTER[trouble.failure] : '',
+      };
+
 /** "Question 3", "Questions 2 and 5", "Questions 1, 4 and 6". */
 function questionNumbers(numbers: number[]): string {
   if (numbers.length === 1) return `Question ${numbers[0]}`;
@@ -142,13 +166,78 @@ function focusMarkButton(questionId: string) {
   form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
 }
 
-/** A refused answer is fixed in its field: the typed line, or the Mark answer button of a choice. */
+/**
+ * A refused answer is fixed in its field: the typed line, or the Mark answer button of a choice
+ * (the chosen option where answers are saved as you go: there is no button).
+ */
 function focusRefused(questionId: string) {
   const form = document.getElementById(questionFormId(questionId));
   const line = form?.querySelector<HTMLInputElement>('input:not([type="radio"]):not([type="checkbox"])');
-  if (!line) return focusMarkButton(questionId);
+  const option = form?.querySelector<HTMLInputElement>('input:checked') ?? form?.querySelector('input');
+  const target = line ?? (form?.querySelector('button[type="submit"]') ? undefined : option);
+  if (!target) return focusMarkButton(questionId);
   form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  line.focus({ preventScroll: true });
+  target.focus({ preventScroll: true });
+}
+
+const HOW_TO_MARK = {
+  instant: 'Fill the circle, or every square that fits, then press Mark answer. Marked answers are final.',
+  saved:
+    'Fill the circle, or every square that fits. Each answer is saved by itself, and you can change it until you hand in.',
+};
+
+const DONE_EARLY = {
+  instant: ['Done early? Hand in the sheet to see your score.', 'All questions are marked.'],
+  on_hand_in: [
+    'Done early? Hand in the sheet to see your score.',
+    'All questions are answered. Hand in the sheet to see your score.',
+  ],
+  after_close: [
+    'Done early? Hand in the sheet. Your marks appear after the organizer closes the quiz.',
+    'All questions are answered. Your marks appear after the organizer closes the quiz.',
+  ],
+} as const;
+
+/**
+ * The saver of a sheet that is marked later: one per sheet, sending through quizApi with the
+ * sheet's token. An empty answer clears what the server holds.
+ */
+function useAnswerSaver(attempt: Attempt) {
+  const dispatch = useDispatch<AppDispatch>();
+  const [saver] = useState(() => {
+    const created = new AnswerSaver(async (questionId, response) => {
+      const fixedCacheKey = saveKey(attempt.id, questionId);
+      const request =
+        response.length > 0
+          ? dispatch(
+              quizApi.endpoints.saveAnswer.initiate(
+                { attemptId: attempt.id, questionId, response },
+                { fixedCacheKey },
+              ),
+            )
+          : dispatch(
+              quizApi.endpoints.clearAnswer.initiate(
+                { attemptId: attempt.id, questionId },
+                { fixedCacheKey },
+              ),
+            );
+      const error = await request.unwrap().then(
+        () => undefined,
+        (failure: FetchBaseQueryError | SerializedError) => failure,
+      );
+      return saveOutcome(error, response.length === 0);
+    });
+    created.sync(attempt.questions);
+    return created;
+  });
+  // A re-read (another tab, the connection back) brings what the server holds now.
+  useEffect(() => saver.sync(attempt.questions), [saver, attempt.questions]);
+  // Handed in or closed: nothing more is sent. Leaving the page sends what waits for a pause.
+  useEffect(() => {
+    if (attempt.finished) saver.stop();
+  }, [saver, attempt.finished]);
+  useEffect(() => () => saver.leave(), [saver]);
+  return saver;
 }
 
 function Sheet({
@@ -162,7 +251,11 @@ function Sheet({
 }) {
   const dispatch = useDispatch<AppDispatch>();
   const [finish, finishing] = useFinishMutation();
-  // Chosen answers are being marked on the way to handing in.
+  // The quiz marks later: answers are saved as they are chosen, with no Mark answer.
+  const saving = savesAsYouGo(attempt.feedback);
+  const saver = useAnswerSaver(attempt);
+  useSyncExternalStore(saver.subscribe, saver.getVersion);
+  // Chosen answers are being marked (or saved) on the way to handing in.
   const [markingDrafts, setMarkingDrafts] = useState(false);
   const [trouble, setTrouble] = useState<DraftTrouble | null>(null);
   // Where focus goes after the hand-in stopped: the first refused question, or the hand-in button
@@ -182,16 +275,25 @@ function Sheet({
   const secondsLeft = useSecondsLeft(attempt, !attempt.finished);
   const timeUp = secondsLeft === 0;
   const name = attempt.quiz.title;
-  useDocumentTitle(attempt.finished ? `Your result · ${name}` : `${tabTimeLeft(secondsLeft)} left · ${name}`);
+  const hiddenMarks = attempt.marks === 'hidden';
+  useDocumentTitle(
+    attempt.finished
+      ? `${hiddenMarks ? 'Handed in' : 'Your result'} · ${name}`
+      : `${tabTimeLeft(secondsLeft)} left · ${name}`,
+  );
   const total = (Date.parse(attempt.deadlineAt) - Date.parse(attempt.startedAt)) / 1000;
-  const answered = attempt.questions.filter((q) => q.answer).length;
+  // Saved as you go, an answer counts as given once chosen; the server has it, or is getting it.
+  const answered =
+    saving && !attempt.finished
+      ? attempt.questions.filter((q) => saver.chosen(q.id).length > 0).length
+      : attempt.questions.filter((q) => q.answer).length;
   const blank = attempt.questions.length - answered;
   const autoFinished = useRef(false);
   const retryTimer = useRef<number | undefined>(undefined);
   const [retries, setRetries] = useState(0);
   const top = useRef<HTMLElement>(null);
   const online = useOnline();
-  // Questions with a choice made but not marked yet: handing in marks them first.
+  // Instant feedback: questions with a choice made but not marked yet; handing in marks them first.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string[]>>(() => new Map());
   const onDraft = useCallback((questionId: string, response: string[] | null) => {
     setDrafts((current) => {
@@ -202,18 +304,26 @@ function Sheet({
       return next;
     });
   }, []);
-  const unmarked = attempt.finished
-    ? []
-    : attempt.questions.filter((question) => !question.answer && drafts.has(question.id));
+  const unmarked =
+    attempt.finished || saving
+      ? []
+      : attempt.questions.filter((question) => !question.answer && drafts.has(question.id));
   const otherBlank = blank - unmarked.length;
+  // Not yet with the server: unmarked choices, or answers not saved yet.
+  const atRisk = saving ? (attempt.finished ? 0 : saver.unsavedCount()) : unmarked.length;
 
-  // A choice that is not marked lives only on this page: ask before it is lost.
+  // A choice the server does not have lives only on this page: ask before it is lost.
   useEffect(() => {
-    if (unmarked.length === 0) return;
+    if (atRisk === 0) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [unmarked.length]);
+  }, [atRisk]);
+
+  // The connection is back: answers that could not be saved go again.
+  useEffect(() => {
+    if (online && saving && !attempt.finished) void saver.retry();
+  }, [online, saving, attempt.finished, saver]);
 
   /**
    * Marks the chosen but unmarked answers, one at a time: a long sheet must not spend the sheet's
@@ -259,13 +369,15 @@ function Sheet({
   }
 
   // Chosen but unmarked answers are marked first: a participant who skipped Mark answer still
-  // gets them counted. If one is refused, the sheet stays open and the question says why.
+  // gets them counted. Saved as you go, what is not saved yet goes first. If one is refused, the
+  // sheet stays open and the question says why.
   async function handIn() {
     if (handingIn) return;
     setTrouble(null);
-    if (unmarked.length > 0) {
+    if (saving || unmarked.length > 0) {
       setMarkingDrafts(true);
-      const found = await markDrafts();
+      const saved = saving ? await saver.saveAll() : null;
+      const found = saving ? saved && fromSaver(saved) : await markDrafts();
       setMarkingDrafts(false);
       if (found) {
         setConfirming(false);
@@ -299,23 +411,27 @@ function Sheet({
 
   // Time is up: hand the sheet in, as the server would. If that fails (offline, a server
   // hiccup), try again shortly instead of leaving a sheet at 0:00 without a grade. An answer still
-  // on its way goes first: handed in before it lands, the sheet would refuse it.
+  // on its way goes first: handed in before it lands, the sheet would refuse it. Saved as you go,
+  // what still waits to be saved goes first too (the server takes it in its grace seconds); the
+  // sheet is handed in whatever came of it.
   useEffect(() => {
     if (!timeUp || attempt.finished || autoFinished.current || marksInFlight) return;
     autoFinished.current = true;
-    finish(attempt.id)
-      .unwrap()
-      .catch((error: FetchBaseQueryError | SerializedError) => {
-        // A refusal, not a hiccup (gone, closed, not this device's sheet): re-read the sheet and
-        // show what the server says. Only a lost connection or a server error is worth retrying.
-        const status = errorStatus(error);
-        if (typeof status === 'number' && status < 500 && status !== 408 && status !== 429) return reload();
-        retryTimer.current = window.setTimeout(() => {
-          autoFinished.current = false;
-          setRetries((count) => count + 1);
-        }, 5000);
-      });
-  }, [timeUp, attempt.finished, attempt.id, finish, reload, retries, marksInFlight]);
+    void (saving ? saver.saveAll() : Promise.resolve()).then(() =>
+      finish(attempt.id)
+        .unwrap()
+        .catch((error: FetchBaseQueryError | SerializedError) => {
+          // A refusal, not a hiccup (gone, closed, not this device's sheet): re-read the sheet and
+          // show what the server says. Only a lost connection or a server error is worth retrying.
+          const status = errorStatus(error);
+          if (typeof status === 'number' && status < 500 && status !== 408 && status !== 429) return reload();
+          retryTimer.current = window.setTimeout(() => {
+            autoFinished.current = false;
+            setRetries((count) => count + 1);
+          }, 5000);
+        }),
+    );
+  }, [timeUp, attempt.finished, attempt.id, finish, reload, retries, marksInFlight, saving, saver]);
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
   // Show the grade when the sheet becomes finished. Handed in just now, focus goes to the grade too:
@@ -330,6 +446,8 @@ function Sheet({
     }
   }, [attempt.finished]);
 
+  const answersWord = saving ? 'unsaved answer' : 'chosen answer';
+
   return (
     <main className="mx-auto max-w-[46rem] sm:px-6 sm:py-10">
       <article
@@ -338,7 +456,8 @@ function Sheet({
         aria-label={`Answer sheet: ${attempt.quiz.title}`}
       >
         <h1 className="sr-only">
-          {attempt.finished ? 'Your result' : 'Answer sheet'}: {attempt.quiz.title}
+          {attempt.finished ? (hiddenMarks ? 'Your sheet' : 'Your result') : 'Answer sheet'}:{' '}
+          {attempt.quiz.title}
         </h1>
         <p className="sheet-serial caps-label px-5 py-1.5 sm:px-10">
           <span>Form{attempt.quiz.code ? ` ${attempt.quiz.code}` : ''}</span>
@@ -373,13 +492,23 @@ function Sheet({
           <div className="min-w-0 bg-sheet px-5 py-3 sm:px-10">
             <dt className="caps-label">Name</dt>
             <dd className="line-clamp-2 text-lg break-words">{attempt.participantName}</dd>
+            {attempt.participantId ? (
+              // The label and the ID on lines of their own: an ID like E-4711 must not break at its dash.
+              <dd className="mt-1 text-sm">
+                <span className="block text-graphite-soft">
+                  {attempt.quiz.participantIdLabel ?? 'ID'}
+                  <span className="sr-only">:</span>
+                </span>
+                <span className="block break-words">{attempt.participantId}</span>
+              </dd>
+            ) : null}
           </div>
           <div className="order-last col-span-2 bg-sheet px-5 py-3 sm:order-none sm:col-span-1 sm:px-6">
             <dt className="caps-label">Quiz</dt>
             <dd className="text-lg leading-snug">{attempt.quiz.title}</dd>
           </div>
           <div className="bg-sheet px-5 py-3 sm:px-6">
-            <dt className="caps-label">Marked</dt>
+            <dt className="caps-label">{saving ? 'Answered' : 'Marked'}</dt>
             <dd className="condensed tabular text-lg font-semibold">
               {answered} of {attempt.questions.length}
             </dd>
@@ -388,8 +517,9 @@ function Sheet({
 
         {online ? null : (
           <p role="status" className="notice rounded-none px-5 py-2.5 text-sm sm:px-10">
-            You are offline. Answers you already marked are safe; the rest can be marked when the connection
-            is back. The timer keeps running.
+            {saving
+              ? 'You are offline. Saved answers are safe; your changes are saved when the connection is back. The timer keeps running.'
+              : 'You are offline. Answers you already marked are safe; the rest can be marked when the connection is back. The timer keeps running.'}
           </p>
         )}
 
@@ -404,24 +534,35 @@ function Sheet({
             <span className="bubble bubble-sm" data-marked data-shape="square" aria-hidden="true">
               <span>B</span>
             </span>
-            <span className="text-sm">
-              Fill the circle, or every square that fits, then press Mark answer. Marked answers are final.
-            </span>
+            <span className="text-sm">{saving ? HOW_TO_MARK.saved : HOW_TO_MARK.instant}</span>
           </div>
         )}
 
         <ol aria-label="Questions">
-          {attempt.questions.map((question, index) => (
-            <QuestionRow
-              key={question.id}
-              attemptId={attempt.id}
-              number={index + 1}
-              question={question}
-              // At 0:00 answers are refused; don't offer them while the hand-in is on its way.
-              locked={attempt.finished || timeUp}
-              onDraft={onDraft}
-            />
-          ))}
+          {attempt.questions.map((question, index) =>
+            saving ? (
+              <SavedQuestionRow
+                key={question.id}
+                number={index + 1}
+                question={question}
+                locked={attempt.finished || timeUp}
+                finished={attempt.finished}
+                penMarks={attempt.marks === 'shown'}
+                saver={saver}
+              />
+            ) : (
+              <QuestionRow
+                key={question.id}
+                attemptId={attempt.id}
+                number={index + 1}
+                question={question}
+                // At 0:00 answers are refused; don't offer them while the hand-in is on its way.
+                locked={attempt.finished || timeUp}
+                penMarks={attempt.marks === 'shown'}
+                onDraft={onDraft}
+              />
+            ),
+          )}
         </ol>
 
         <footer className="border-t-2 border-rule px-5 py-6 sm:px-10">
@@ -444,7 +585,7 @@ function Sheet({
                 participantName={attempt.participantName}
                 score={attempt.score}
                 maxScore={attempt.maxScore}
-                offerPrint
+                offerPrint={!hiddenMarks}
                 onDeleted={onDeleted}
                 className="sm:ml-auto"
               />
@@ -483,9 +624,7 @@ function Sheet({
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-graphite-soft">
-                {blank ? 'Done early? Hand in the sheet to see your score.' : 'All questions are marked.'}
-              </p>
+              <p className="text-graphite-soft">{DONE_EARLY[attempt.feedback][blank ? 0 : 1]}</p>
               <button
                 ref={handInRef}
                 type="button"
@@ -500,8 +639,8 @@ function Sheet({
           {trouble?.kind === 'refused' && !attempt.finished ? (
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <p role="alert" className="text-pen">
-                {questionNumbers(trouble.questionIds.map(numberOf))} could not be marked, so the sheet is not
-                handed in yet. Change or clear{' '}
+                {questionNumbers(trouble.questionIds.map(numberOf))} could not be{' '}
+                {saving ? 'saved' : 'marked'}, so the sheet is not handed in yet. Change or clear{' '}
                 {trouble.questionIds.length === 1 ? 'that answer' : 'those answers'} as the question says,
                 then hand in again.
               </p>
@@ -517,15 +656,17 @@ function Sheet({
             <p role="alert" className="mt-3 text-sm text-pen">
               {trouble.message} The sheet is not handed in yet, and{' '}
               {trouble.waiting === 1
-                ? 'your chosen answer is kept'
-                : `your ${trouble.waiting} chosen answers are kept`}
+                ? `your ${answersWord} is kept`
+                : `your ${trouble.waiting} ${answersWord}s are kept`}
               : press Hand in the sheet again{trouble.retry}.
             </p>
           ) : finishing.error && !attempt.finished ? (
             <p role="alert" className="mt-3 text-sm text-pen">
               {sheetErrorMessage(finishing.error)}
               {errorStatus(finishing.error) === 429 || lostConnection(finishing.error)
-                ? ' Your marked answers are safe.'
+                ? saving
+                  ? ' Your saved answers are safe.'
+                  : ' Your marked answers are safe.'
                 : ''}
             </p>
           ) : null}

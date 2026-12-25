@@ -27,6 +27,7 @@ function sheet(overrides: Partial<Attempt> = {}): Attempt {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     participantName: 'Pat',
+    participantId: null,
     quiz: { title: COVER.title, companyName: 'Acme', code: COVER.code, theme: 'form' },
     startedAt: new Date(now).toISOString(),
     deadlineAt: new Date(now + 180_000).toISOString(),
@@ -35,6 +36,8 @@ function sheet(overrides: Partial<Attempt> = {}): Attempt {
     finished: false,
     finishedAt: null,
     endedBy: null,
+    feedback: 'instant',
+    marks: 'shown',
     score: 0,
     maxScore: 1,
     passPercent: null,

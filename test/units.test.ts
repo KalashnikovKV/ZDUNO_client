@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { errorMessage } from '../src/api/quizApi';
 import {
+  AWAITING_MARKS_MAX_AGE_MS,
   findAttempt,
   FINISHED_MAX_AGE_MS,
   forgetAllAttempts,
@@ -115,6 +116,76 @@ describe('saved attempts', () => {
       expect(findAttempt('done')).toBeUndefined();
       expect(findAttempt('open')).toBeDefined();
       expect(stored().map((x) => x.attemptId)).toEqual(['open']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps a handed-in sheet a week while its marks are hidden, then two hours once they show', () => {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      saveAttempt({ attemptId: 'later', token: 'token-later', code: 'ABCDEF', name: 'Pat' });
+      markFinished('later', true);
+      // Well past a day and two hours: still here for the marks.
+      spy.mockReturnValue(now + AWAITING_MARKS_MAX_AGE_MS - 1000);
+      expect(findAttempt('later')).toBeDefined();
+      // Seen hidden again: the week still runs from the hand-in, not from now.
+      markFinished('later', true);
+      spy.mockReturnValue(now + AWAITING_MARKS_MAX_AGE_MS + 1000);
+      expect(findAttempt('later')).toBeUndefined();
+      expect(stored()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('starts the two hours when hidden marks are shown at last', () => {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      saveAttempt({ attemptId: 'later', token: 'token-later', code: 'ABCDEF', name: 'Pat' });
+      markFinished('later', true);
+      const shown = now + 3 * 24 * 60 * 60 * 1000;
+      spy.mockReturnValue(shown);
+      markFinished('later', false);
+      expect(stored()).toEqual([expect.objectContaining({ attemptId: 'later', finishedAt: shown })]);
+      expect(stored()[0]).not.toHaveProperty('awaitingMarks');
+      spy.mockReturnValue(shown + FINISHED_MAX_AGE_MS - 1000);
+      expect(findAttempt('later')).toBeDefined();
+      spy.mockReturnValue(shown + FINISHED_MAX_AGE_MS + 1000);
+      expect(findAttempt('later')).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps a week only for a sheet marked as waiting for its marks', () => {
+    const now = Date.now();
+    window.localStorage.setItem(
+      'zduno.attempts',
+      JSON.stringify([
+        {
+          attemptId: 'odd',
+          token: 't1',
+          code: 'ABCDEF',
+          name: 'Pat',
+          savedAt: now,
+          finishedAt: now,
+          awaitingMarks: 'yes',
+        },
+        { attemptId: 'open', token: 't2', code: 'QWERTY', name: 'Bea', savedAt: now, awaitingMarks: true },
+      ]),
+    );
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      expect(findAttempt('odd')).toBeDefined();
+      // A flag of the wrong type, or on an open sheet, is dropped: the usual limits apply.
+      expect(stored()[0]).not.toHaveProperty('awaitingMarks');
+      expect(stored()[1]).not.toHaveProperty('awaitingMarks');
+      spy.mockReturnValue(now + FINISHED_MAX_AGE_MS + 1000);
+      expect(findAttempt('odd')).toBeUndefined();
+      expect(findAttempt('open')).toBeDefined();
     } finally {
       spy.mockRestore();
     }

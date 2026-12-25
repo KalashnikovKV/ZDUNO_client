@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   errorMessage,
   errorStatus,
+  feedbackOf,
   fieldError,
   useGetAttemptQuery,
   useGetQuizQuery,
   useStartAttemptMutation,
   type Attempt,
   type EndedBy,
+  type Feedback,
 } from '../api/quizApi';
 import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
 import { forgetAttempt, latestAttemptFor, markFinished, type SavedAttempt } from '../lib/attempts';
@@ -20,6 +22,14 @@ import { useDocumentTitle } from '../lib/title';
 import { Field } from '../ui/Field';
 import { Logo } from '../ui/Logo';
 import { MessageSheet } from './MessageSheet';
+
+/** When the participant sees marks, said on the cover before they start (the quiz's feedback). */
+const MARKS_ON_COVER: Record<Feedback, string> = {
+  instant: 'You see each mark as soon as you mark an answer.',
+  on_hand_in: 'You see your score when you hand in the sheet. You can change answers until then.',
+  after_close:
+    'Your marks appear after the organizer closes the quiz. You can change answers until you hand in.',
+};
 
 export function CoverPage() {
   const code = cleanCode(useParams().code ?? '');
@@ -41,6 +51,8 @@ function Cover({ code }: { code: string }) {
   const starting = useRef(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
+  const [participantId, setParticipantId] = useState('');
+  const [idError, setIdError] = useState<string | null>(null);
   const [previous, setPrevious] = useState(() => latestAttemptFor(code));
   // The earlier sheet was deleted from here: say so where it was.
   const [deleted, setDeleted] = useState<DeleteOutcome | null>(null);
@@ -57,11 +69,13 @@ function Cover({ code }: { code: string }) {
   useEffect(() => {
     if (previous && earlierGone) forgetAttempt(previous.attemptId);
   }, [previous, earlierGone]);
-  // Handed in: a shared device keeps it for a short while only.
+  // Handed in: a shared device keeps it for a short while only, or a week while the server keeps
+  // its marks hidden until the quiz closes.
   const earlierFinished = Boolean(earlier?.finished);
+  const earlierAwaitsMarks = earlier?.marks === 'hidden';
   useEffect(() => {
-    if (previous && earlierFinished) markFinished(previous.attemptId);
-  }, [previous, earlierFinished]);
+    if (previous && earlierFinished) markFinished(previous.attemptId, earlierAwaitsMarks);
+  }, [previous, earlierFinished, earlierAwaitsMarks]);
   const unfinished = Boolean(earlier && !earlier.finished);
   const secondsLeft = useSecondsLeft(earlier, unfinished);
   // Time ran out on that sheet, though the server may not have closed it yet (grace period).
@@ -136,29 +150,44 @@ function Cover({ code }: { code: string }) {
   }
   if (isLoading || !quiz) return <MessageSheet title="Opening the quiz…" busy />;
 
+  // The organizer asks for an ID next to the name (an employee number, an e-mail): then it is required.
+  const idLabel = quiz.participantIdLabel ?? null;
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) {
-      setNameError('Enter your name so the organizer can find your result.');
-      document.getElementById('name')?.focus();
+    const trimmedId = participantId.trim();
+    const missingName = !trimmed;
+    const missingId = idLabel !== null && !trimmedId;
+    if (missingName) setNameError('Enter your name so the organizer can find your result.');
+    if (missingId) setIdError('Fill this in. The organizer needs it to find your result.');
+    if (missingName || missingId) {
+      document.getElementById(missingName ? 'name' : 'participant-id')?.focus();
       return;
     }
     if (starting.current) return;
     starting.current = true;
     try {
-      const result = await start({ code, name: trimmed });
+      const result = await start(
+        idLabel === null ? { code, name: trimmed } : { code, name: trimmed, participantId: trimmedId },
+      );
       if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
-      // The server refused the name itself (hidden characters, too long): its words go under it.
-      const refused = 'error' in result ? fieldError(result.error, 'name') : undefined;
-      if (refused) {
-        setNameError(refused);
-        document.getElementById('name')?.focus();
-      }
+      // The server refused the name or the ID itself (hidden characters, too long): its words go
+      // under the field, and the first refused field takes focus.
+      const refusedName = 'error' in result ? fieldError(result.error, 'name') : undefined;
+      const refusedId = 'error' in result ? fieldError(result.error, 'participantId') : undefined;
+      if (refusedName) setNameError(refusedName);
+      if (refusedId) setIdError(refusedId);
+      if (refusedName || refusedId) document.getElementById(refusedName ? 'name' : 'participant-id')?.focus();
     } finally {
       starting.current = false;
     }
   }
+
+  const refusedField =
+    fieldError(started.error, 'name') !== undefined ||
+    fieldError(started.error, 'participantId') !== undefined;
+  const feedback = feedbackOf(quiz.feedback);
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-6xl sm:px-6 sm:pt-[12vh] sm:pb-10">
@@ -197,6 +226,10 @@ function Cover({ code }: { code: string }) {
               <dd className="condensed tabular text-xl font-semibold break-words">{value}</dd>
             </div>
           ))}
+          <div className="cover-field cover-field--wide">
+            <dt className="label">Marks</dt>
+            <dd className="max-w-[60ch]">{MARKS_ON_COVER[feedback]}</dd>
+          </div>
         </dl>
 
         {previous && !earlierGone ? (
@@ -236,7 +269,29 @@ function Cover({ code }: { code: string }) {
               aria-describedby={nameError ? 'name-error' : 'name-hint'}
             />
           </Field>
-          {started.error && !fieldError(started.error, 'name') ? (
+          {idLabel === null ? null : (
+            <Field
+              id="participant-id"
+              label={idLabel}
+              error={idError}
+              hint="Only the organizer sees it, next to your name."
+              className="mt-6"
+            >
+              <input
+                id="participant-id"
+                className="input cover-line text-xl"
+                value={participantId}
+                onChange={(event) => {
+                  setParticipantId(event.target.value);
+                  setIdError(null);
+                }}
+                maxLength={64}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+          )}
+          {started.error && !refusedField ? (
             <p role="alert" className="notice mt-5" data-tone="error">
               {errorMessage(started.error)}
             </p>
@@ -262,7 +317,9 @@ function Cover({ code }: { code: string }) {
           <p className="mt-3 text-sm text-graphite-soft">
             {stillOpen
               ? 'A new sheet does not replace the open one: the organizer sees both.'
-              : 'The timer starts when you press Start. Each answer is final once marked.'}
+              : feedback === 'instant'
+                ? 'The timer starts when you press Start. Each answer is final once marked.'
+                : 'The timer starts when you press Start. Each answer is saved as you choose it.'}
           </p>
         </form>
       </section>
@@ -274,6 +331,13 @@ const ENDED_ON_COVER: Record<EndedBy, string> = {
   handed_in: 'You handed in this quiz',
   time_up: 'Time ran out on your sheet',
   closed: 'The quiz closed before you handed in your sheet',
+};
+
+/** The same, short, for a sheet whose marks come after the quiz closes. */
+const ENDED_SHORT: Record<EndedBy, string> = {
+  handed_in: 'Handed in',
+  time_up: 'Time ran out',
+  closed: 'Quiz closed',
 };
 
 /** The sheet this device started before: continue it while it is open, or look at the grade. */
@@ -293,16 +357,28 @@ function EarlierSheet({
   const link = `/a/${saved.attemptId}`;
   if (attempt && !attempt.finished)
     return <OpenSheet attempt={attempt} link={link} secondsLeft={secondsLeft} onForget={onForget} />;
+  // Handed in, the marks still hidden by the server until the organizer closes the quiz. The cover
+  // re-reads the sheet on every visit, so they show here once the quiz is closed.
+  const awaiting = attempt?.finished && (attempt.marks === 'hidden' || attempt.score === null);
   return (
     <div className="notice mx-6 mt-6 sm:mx-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 break-words">
-          {attempt?.finished
-            ? `${ENDED_ON_COVER[attempt.endedBy ?? 'handed_in']} as ${attempt.participantName}: ${attempt.score} of ${attempt.maxScore} points.`
-            : `You started this quiz as ${saved.name}.`}
-        </p>
+        {awaiting ? (
+          <div className="min-w-0 break-words">
+            <p className="font-semibold">
+              {ENDED_SHORT[attempt.endedBy ?? 'handed_in']} · marks after the quiz closes
+            </p>
+            <p>Sheet of {attempt.participantName}. Come back here then to see your marks.</p>
+          </div>
+        ) : (
+          <p className="min-w-0 break-words">
+            {attempt?.finished
+              ? `${ENDED_ON_COVER[attempt.endedBy ?? 'handed_in']} as ${attempt.participantName}: ${attempt.score} of ${attempt.maxScore} points.`
+              : `You started this quiz as ${saved.name}.`}
+          </p>
+        )}
         <Link to={link} className="btn btn-secondary">
-          {attempt?.finished ? 'See my result' : 'Open my sheet'}
+          {awaiting ? 'See my sheet' : attempt?.finished ? 'See my result' : 'Open my sheet'}
         </Link>
       </div>
       <ForgetButton onForget={onForget}>
