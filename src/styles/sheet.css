@@ -1,0 +1,42 @@
+/*
+ * The head of the participant's answer sheet laid out like a printed form: a service line with the
+ * form number, small printed captions over the fields, and a ruled line for a typed answer.
+ * Colours come from the tokens in zduno.css, so company themes and the dark mode apply as they are.
+ */
+@layer components {
+  /* Printed caption of a form field ("NAME", "TIME LEFT"): narrower and smaller than .label. */
+  .caps-label {
+    display: block;
+    color: var(--color-form);
+    font-size: 0.6875rem;
+    font-stretch: 75%;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1.3;
+    text-transform: uppercase;
+  }
+
+  /* The form number and page in the top corner of the sheet. */
+  .sheet-serial {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--color-form-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A typed answer is written on a ruled line, not in a box. */
+  .input.input-line {
+    border-width: 0 0 1.5px;
+    border-radius: 0;
+    background: transparent;
+    padding-inline: 0.125rem;
+    font-size: 1.125rem;
+  }
+  .input.input-line:focus-visible {
+    outline-offset: 4px;
+  }
+  .input.input-line:disabled {
+    border-bottom-style: dashed;
+  }
+}

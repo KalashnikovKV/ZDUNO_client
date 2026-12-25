@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { App } from './App';
 import { makeStore } from './store';
+import './styles/sheet.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No #root element in index.html');
