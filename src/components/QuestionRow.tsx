@@ -86,10 +86,20 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   }
 
   return (
-    <li className="grid grid-cols-[2.75rem_1fr] border-t border-form-line sm:grid-cols-[3.5rem_1fr]">
-      <div className="flex flex-col items-center gap-2 pt-6">
-        <span className="condensed tabular text-lg font-semibold leading-7 text-form">{number}</span>
-        <span className="timing-mark" data-filled={answered || undefined} aria-hidden="true" />
+    <li className="relative grid grid-cols-[3.25rem_1fr] border-t border-form-line sm:grid-cols-[4rem_1fr]">
+      <span
+        className="timing-mark timing-mark--edge"
+        data-filled={answered || undefined}
+        aria-hidden="true"
+      />
+      <div className="flex flex-col items-center gap-3 pt-5">
+        <span className="condensed tabular text-[1.75rem] leading-none font-bold text-form">{number}</span>
+        <span className="score-box" aria-hidden="true">
+          {question.answer ? (
+            <span className="pen text-[1.75rem]">{question.answer.correct ? question.points : 0}</span>
+          ) : null}
+        </span>
+        <span className="label text-xs">/ {question.points}</span>
       </div>
 
       <form
@@ -102,9 +112,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
           <h2 id={promptId} className="max-w-[60ch] text-[1.1875rem] sm:text-xl">
             {question.prompt}
           </h2>
-          <p className="label">
-            {HOW_TO[question.type]}, {question.points} {question.points === 1 ? 'point' : 'points'}
-          </p>
+          <p className="label">{HOW_TO[question.type]}</p>
         </div>
 
         {question.type === 'text' ? (
@@ -129,16 +137,14 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
             />
           </div>
         ) : (
-          <fieldset className="mt-3 grid gap-1" disabled={disabled}>
+          <fieldset className="band-rows mt-3 grid" disabled={disabled}>
             <legend className="sr-only">{HOW_TO[question.type]}</legend>
             {question.options.map((option, index) => {
               const isChosen = chosen.includes(option.id);
               return (
                 <label
                   key={option.id}
-                  className={`flex items-center gap-3 rounded-[4px] px-2 py-1.5 ${
-                    disabled ? '' : 'cursor-pointer hover:bg-form-tint'
-                  }`}
+                  className={`choice-row flex items-center gap-3 px-2 py-1.5 ${disabled ? '' : 'cursor-pointer'}`}
                 >
                   <input
                     type={question.type === 'single' ? 'radio' : 'checkbox'}
@@ -148,13 +154,18 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
                     onChange={() => toggle(option.id)}
                     className="peer sr-only"
                   />
-                  <span
-                    className="bubble peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-form"
-                    data-marked={isChosen || undefined}
-                    data-shape={question.type === 'multiple' ? 'square' : undefined}
-                    aria-hidden="true"
-                  >
-                    <span>{LETTERS[index]}</span>
+                  <span className="relative inline-flex">
+                    <span
+                      className="bubble peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-form"
+                      data-marked={isChosen || undefined}
+                      data-shape={question.type === 'multiple' ? 'square' : undefined}
+                      aria-hidden="true"
+                    >
+                      <span>{LETTERS[index]}</span>
+                    </span>
+                    {question.answer && isChosen ? (
+                      <PenMark kind={question.answer.correct ? 'tick' : 'cross'} className="pen-on-bubble" />
+                    ) : null}
                   </span>
                   <span className="min-w-0">{option.text}</span>
                 </label>
@@ -202,13 +213,11 @@ function Verdict({
     <span ref={ref} tabIndex={-1} className="flex items-center gap-2 outline-offset-4" aria-live="polite">
       <PenMark
         kind={correct ? 'tick' : 'cross'}
-        // The grade is read with its points, as it is seen: a tick and +1.
+        // The grade is read with its points: the score box in the margin shows them, hidden from
+        // screen readers, so the tick says them.
         label={correct ? `Correct, ${points} ${points === 1 ? 'point' : 'points'}` : 'Wrong, 0 points'}
         className="h-11 w-11"
       />
-      <span className="pen text-[2.5rem]" aria-hidden="true">
-        {correct ? `+${points}` : '0'}
-      </span>
     </span>
   );
 }

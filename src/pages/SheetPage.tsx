@@ -293,9 +293,18 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
         {attempt.finished ? (
           <ResultBlock attempt={attempt} />
         ) : (
-          <p className="bg-form-tint px-5 py-2.5 text-sm text-form-strong sm:px-10">
-            Fill the circle, or every square that fits, then press Mark answer. Marked answers are final.
-          </p>
+          <div className="howto">
+            <span className="label">How to mark</span>
+            <span className="bubble bubble-sm" data-marked aria-hidden="true">
+              <span>A</span>
+            </span>
+            <span className="bubble bubble-sm" data-marked data-shape="square" aria-hidden="true">
+              <span>B</span>
+            </span>
+            <span className="text-sm">
+              Fill the circle, or every square that fits, then press Mark answer. Marked answers are final.
+            </span>
+          </div>
         )}
 
         <ol aria-label="Questions">
@@ -313,6 +322,10 @@ function Sheet({ attempt, reload }: { attempt: Attempt; reload: () => void }) {
         </ol>
 
         <footer className="border-t-2 border-graphite px-5 py-6 sm:px-10">
+          <p className="imprint mb-4">
+            ZDUNO answer sheet · {attempt.quiz.companyName} · Form {attempt.quiz.code ?? 'ZD-00'} ·{' '}
+            {attempt.questions.length} {attempt.questions.length === 1 ? 'question' : 'questions'}
+          </p>
           {attempt.finished ? (
             <div className="flex flex-wrap gap-3">
               {attempt.passed === false && attempt.quiz.code ? (
