@@ -9,6 +9,10 @@ export const routes = [
   { path: '/a/:attemptId', element: <SheetPage /> },
   {
     path: '*',
-    element: <MessageSheet title="Page not found">This address does not lead to a quiz.</MessageSheet>,
+    element: (
+      <MessageSheet title="No quiz form at this address." backLabel="Enter a code">
+        Check the link, or type the code the organizer shows.
+      </MessageSheet>
+    ),
   },
 ];
