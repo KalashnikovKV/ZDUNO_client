@@ -98,8 +98,8 @@ function Cover({ code }: { code: string }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-3 pt-4 pb-10 sm:px-6 sm:pt-[12vh]">
-      <section className="sheet cover w-full max-w-[40rem]">
+    <main className="mx-auto min-h-dvh w-full max-w-6xl sm:px-6 sm:pt-[12vh] sm:pb-10">
+      <section className="sheet cover min-h-dvh w-full max-w-[40rem] border-x-0 sm:min-h-0 sm:border-x">
         <header className="flex items-center justify-between gap-4 border-b-2 border-graphite px-6 py-4 sm:px-10">
           <Link to="/" className="inline-flex shrink-0 items-center pointer-coarse:min-h-11">
             <Logo className="text-[1.75rem]" />
@@ -118,7 +118,7 @@ function Cover({ code }: { code: string }) {
           ) : null}
         </div>
 
-        <dl className="cover-fields mx-6 mt-7 sm:mx-10">
+        <dl className="cover-fields mt-7 border-y border-form-line bg-form-line">
           {[
             ['Company', quiz.companyName],
             ['Questions', String(quiz.questionCount)],
@@ -128,7 +128,7 @@ function Cover({ code }: { code: string }) {
           ].map(([label, value]) => (
             <div key={label} className="cover-field">
               <dt className="label">{label}</dt>
-              <dd className="cover-value condensed tabular text-xl font-semibold">{value}</dd>
+              <dd className="condensed tabular text-xl font-semibold break-words">{value}</dd>
             </div>
           ))}
         </dl>
