@@ -474,3 +474,9 @@
   background: var(--color-graphite);
   animation: caret-blink 1s steps(1) infinite;
 }
+
+/* Focus moved here by FocusOnNavigate, not by the user: no frame around the whole heading. */
+h1[tabindex='-1']:focus,
+main[tabindex='-1']:focus {
+  outline: none;
+}

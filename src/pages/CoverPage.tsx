@@ -14,6 +14,7 @@ import { forgetAttempt, latestAttemptFor, type SavedAttempt } from '../lib/attem
 import { cleanCode } from '../lib/code';
 import { useTheme } from '../lib/theme';
 import { spoken, useSecondsLeft } from '../lib/time';
+import { useDocumentTitle } from '../lib/title';
 import { Field } from '../ui/Field';
 import { Logo } from '../ui/Logo';
 import { MessageSheet } from './MessageSheet';
@@ -49,6 +50,7 @@ function Cover({ code }: { code: string }) {
   const stillOpen = unfinished && secondsLeft > 0;
   const takenBefore = Boolean(earlier?.finished) || (unfinished && !stillOpen);
   useTheme(quiz?.theme);
+  useDocumentTitle(quiz ? `${quiz.title} · ZDUNO` : undefined);
 
   // A shared device: the earlier sheet is someone else's. Drop its token from this device.
   function forgetEarlier() {
