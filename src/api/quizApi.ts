@@ -1,6 +1,6 @@
 import { createApi, fetchBaseQuery, type FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import type { SerializedError } from '@reduxjs/toolkit';
-import { findAttempt, saveAttempt } from '../lib/attempts';
+import { findAttempt, forgetAttempt, saveAttempt } from '../lib/attempts';
 
 export type QuestionType = 'single' | 'multiple' | 'text';
 
@@ -128,11 +128,15 @@ export const quizApi = createApi({
         }
       },
       // Time up, closed quiz, an answer from another tab, or one recorded whose reply was lost
-      // (409 already_answered): re-read the sheet from the server. A lost connection is not one of them: re-reading would fail too and hide the sheet.
-      invalidatesTags: (_result, error, { attemptId }) =>
-        error && 'status' in error && typeof error.status === 'number'
+      // (409 already_answered): re-read the sheet from the server. Not after a lost connection
+      // (re-reading would fail too and hide the sheet), a refused answer (400: nothing changed on
+      // the server) or a 429 (a re-read would spend the same budget and be refused as well).
+      invalidatesTags: (_result, error, { attemptId }) => {
+        const status = errorStatus(error);
+        return status !== undefined && status !== 400 && status !== 429
           ? [{ type: 'Attempt', id: attemptId }]
-          : [],
+          : [];
+      },
     }),
 
     finish: build.mutation<Attempt, string>({
@@ -152,6 +156,28 @@ export const quizApi = createApi({
         }
       },
     }),
+
+    /**
+     * The participant erases their own sheet: its answers go with it, and the organizer no longer
+     * sees it. 404 means the server has no such sheet for this token (deleted before, or removed by
+     * the organizer): either way it is gone, so this device forgets it too.
+     */
+    deleteAttempt: build.mutation<void, string>({
+      query: (attemptId) => ({
+        url: `attempts/${attemptId}`,
+        method: 'DELETE',
+        headers: tokenHeader(attemptId),
+      }),
+      async onQueryStarted(attemptId, { queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          forgetAttempt(attemptId);
+        } catch (failure) {
+          const { error } = failure as { error?: FetchBaseQueryError };
+          if (errorStatus(error) === 404) forgetAttempt(attemptId);
+        }
+      },
+    }),
   }),
 });
 
@@ -161,6 +187,7 @@ export const {
   useGetAttemptQuery,
   useAnswerMutation,
   useFinishMutation,
+  useDeleteAttemptMutation,
 } = quizApi;
 
 export interface ApiErrorBody {
@@ -176,17 +203,34 @@ export function errorStatus(error: FetchBaseQueryError | SerializedError | undef
   return error && 'status' in error && typeof error.status === 'number' ? error.status : undefined;
 }
 
-/** The server's own message, or a plain explanation of a network failure. */
+/**
+ * The server's own message, or a plain explanation of a network failure. A 429 keeps the server's
+ * words too: they say which limit was hit and how long to wait ("Wait 12 s and try again.").
+ */
 export function errorMessage(error: FetchBaseQueryError | SerializedError | undefined): string {
   if (!error) return '';
   if ('status' in error) {
-    if (error.status === 429) return 'Too many tries in a row. Wait a minute and try again.';
     const message = (error.data as ApiErrorBody | undefined)?.error?.message;
     if (message) return message;
+    if (error.status === 429) return 'Too many tries in a row. Wait a minute and try again.';
     if (error.status === 'FETCH_ERROR') return 'No connection to ZDUNO. Check the internet and try again.';
   }
   return 'Something went wrong. Try again.';
 }
+
+/** The server's word on one field of a refused form (400 validation_error), such as the name. */
+export function fieldError(
+  error: FetchBaseQueryError | SerializedError | undefined,
+  path: string,
+): string | undefined {
+  if (errorStatus(error) !== 400 || !error || !('status' in error)) return undefined;
+  return (error.data as ApiErrorBody | undefined)?.error?.details?.find((detail) => detail.path === path)
+    ?.message;
+}
+
+/** A request that failed on the way, not one the server answered: worth trying again later. */
+export const lostConnection = (error: FetchBaseQueryError | SerializedError | undefined) =>
+  Boolean(error && 'status' in error && (error.status === 'FETCH_ERROR' || error.status === 'TIMEOUT_ERROR'));
 
 /** Like errorMessage, for requests about one answer sheet: the participant knows it as a sheet. */
 export function sheetErrorMessage(error: FetchBaseQueryError | SerializedError | undefined): string {

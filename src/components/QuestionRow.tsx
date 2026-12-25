@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   alreadyMarked,
   answerKey,
+  errorStatus,
   sheetErrorMessage,
   useAnswerMutation,
   type SheetQuestion,
@@ -43,6 +44,10 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   // Recorded before, its reply lost: the sheet is re-read and brings the grade; until then, wait.
   const waiting = !answered && alreadyMarked(markError);
   const error = alreadyMarked(markError) ? undefined : markError;
+  // A typed answer the server refused (400: hidden characters, too long): the fix is in the line,
+  // so the server's words go under it. Other errors (429, offline) sit by the button.
+  const lineError =
+    question.type === 'text' && errorStatus(error) === 400 ? sheetErrorMessage(error) : undefined;
   const busy = isLoading || waiting;
   const disabled = locked || answered || busy;
   // Mark answer is replaced by the grade (or disabled while marking), so focus would drop to the
@@ -51,13 +56,20 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
   const verdictRef = useRef<HTMLSpanElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
   const blankRef = useRef<HTMLSpanElement>(null);
+  const lineRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     // The grade lands in the sheet just after the request settles: wait for it or for an error.
     if (!pressed.current || busy || (!answered && !error)) return;
     pressed.current = false;
-    // Time ran out while marking: the button gave way to "blank", so focus lands there instead.
-    (answered ? verdictRef.current : (markRef.current ?? blankRef.current))?.focus();
-  }, [answered, busy, error, locked]);
+    // A refused typed answer is fixed in its line. Time ran out while marking: the button gave
+    // way to "blank", so focus lands there instead.
+    (answered
+      ? verdictRef.current
+      : lineError && !locked
+        ? lineRef.current
+        : (markRef.current ?? blankRef.current)
+    )?.focus();
+  }, [answered, busy, error, lineError, locked]);
   const chosen = question.answer?.response ?? (question.type === 'text' ? [typed] : selected);
   const ready = question.type === 'text' ? typed.trim().length > 0 : selected.length > 0;
   const promptId = `${uid}-prompt`;
@@ -121,8 +133,11 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
               Your answer
             </label>
             <input
+              ref={lineRef}
               id={`${uid}-text`}
               className="input input-line"
+              aria-invalid={lineError ? true : undefined}
+              aria-describedby={lineError ? `${uid}-text-error` : undefined}
               value={chosen[0] ?? ''}
               onChange={(event) => {
                 reset();
@@ -135,6 +150,11 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
               autoComplete="off"
               placeholder="Your answer"
             />
+            {lineError ? (
+              <p id={`${uid}-text-error`} role="alert" className="mt-1.5 text-sm text-pen">
+                {lineError}
+              </p>
+            ) : null}
           </div>
         ) : (
           <fieldset className="band-rows mt-3 grid" disabled={disabled}>
@@ -189,7 +209,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
               {busy ? 'Marking…' : 'Mark answer'}
             </button>
           )}
-          {error ? (
+          {error && !lineError ? (
             <p role="alert" className="text-sm text-pen">
               {sheetErrorMessage(error)}
             </p>

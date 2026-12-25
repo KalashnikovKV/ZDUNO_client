@@ -47,7 +47,11 @@ describe('helpers', () => {
 
   it('explains errors in plain words', () => {
     expect(errorMessage({ status: 'FETCH_ERROR', error: 'TypeError' })).toMatch(/No connection/);
-    expect(errorMessage({ status: 409, data: { error: { message: 'Time is up.' } } })).toBe('Time is up.');
+    const timeUp = 'Time is up. Answers are no longer accepted.';
+    expect(errorMessage({ status: 409, data: { error: { message: timeUp } } })).toBe(timeUp);
+    // A 429 keeps the server's words, which say how long to wait; without them, a plain fallback.
+    const wait = 'Too many requests for this sheet. Wait 12 s and try again.';
+    expect(errorMessage({ status: 429, data: { error: { message: wait } } })).toBe(wait);
     expect(errorMessage({ status: 429, data: {} })).toMatch(/Wait a minute/);
   });
 });

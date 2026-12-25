@@ -93,7 +93,13 @@
     print-color-adjust: exact;
   }
 
+  /*
+   * Printed, the stamp drops its rough edge: Chrome's PDF output (print preview, Save as PDF)
+   * paints a solid sliver beside a tilted box with a mask. The plain border prints clean.
+   */
   .stamp {
+    -webkit-mask: none;
+    mask: none;
     animation: none;
   }
 }

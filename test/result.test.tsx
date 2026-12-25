@@ -78,6 +78,11 @@ describe('the printed result', () => {
     expect(Number(/stamp-thud (\d+)ms/.exec(css)?.[1])).toBeLessThanOrEqual(220);
   });
 
+  it('prints the stamp without its masked edge, which Chrome’s PDF output smears beside a tilted box', () => {
+    const print = css.slice(css.indexOf('@media print'));
+    expect(print).toMatch(/\.stamp\s*\{[^}]*-webkit-mask: none;\s*mask: none;/);
+  });
+
   it('loads the stamp edge from its own origin, as the CSP allows', () => {
     expect(edge).toMatch(/^<svg /);
     expect(csp).toContain("img-src 'self'");

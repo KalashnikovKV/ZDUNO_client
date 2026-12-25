@@ -1,92 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Provider } from 'react-redux';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import type { Attempt, Theme } from '../src/api/quizApi';
-import { routes } from '../src/routes';
+import type { Attempt } from '../src/api/quizApi';
 import { saveAttempt } from '../src/lib/attempts';
-import { makeStore } from '../src/store';
-import { json, mockApi } from './api-mock';
-
-const COVER = {
-  code: 'AB3X9K',
-  title: 'Fire safety drill',
-  description: 'What to do when the alarm goes off.',
-  companyName: 'Acme',
-  questionCount: 3,
-  maxScore: 3,
-  timeLimitSeconds: 180,
-  passPercent: null as number | null,
-  theme: 'form' as Theme,
-};
-
-function sheet(overrides: Partial<Attempt> = {}): Attempt {
-  const now = Date.now();
-  return {
-    id: '11111111-1111-4111-8111-111111111111',
-    participantName: 'Pat',
-    quiz: { title: COVER.title, companyName: 'Acme', code: COVER.code, theme: 'form' },
-    startedAt: new Date(now).toISOString(),
-    deadlineAt: new Date(now + 180_000).toISOString(),
-    serverTime: new Date(now).toISOString(),
-    receivedAt: now,
-    finished: false,
-    finishedAt: null,
-    endedBy: null,
-    score: 0,
-    maxScore: 3,
-    passPercent: null,
-    passed: null,
-    questions: [
-      {
-        id: 'q1',
-        position: 0,
-        type: 'single',
-        prompt: 'Which extinguisher is safe on an electrical fire?',
-        points: 1,
-        options: [
-          { id: 'o1', text: 'Water' },
-          { id: 'o2', text: 'CO₂' },
-        ],
-        answer: null,
-      },
-      {
-        id: 'q2',
-        position: 1,
-        type: 'multiple',
-        prompt: 'Where must nothing be left?',
-        points: 1,
-        options: [
-          { id: 'o1', text: 'Escape routes' },
-          { id: 'o2', text: 'Fire doors' },
-          { id: 'o3', text: 'Your locker' },
-        ],
-        answer: null,
-      },
-      {
-        id: 'q3',
-        position: 2,
-        type: 'text',
-        prompt: 'Emergency number in the EU?',
-        points: 1,
-        options: [],
-        answer: null,
-      },
-    ],
-    ...overrides,
-  };
-}
-
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <Provider store={makeStore()}>
-      <RouterProvider router={router} />
-    </Provider>,
-  );
-  return router;
-}
+import { API, apiError, json, mockApi } from './api-mock';
+import { COVER, renderAt, sheet } from './fixtures';
 
 describe('joining', () => {
   it('opens the cover from a code typed with a dash', async () => {
@@ -129,8 +47,7 @@ describe('joining', () => {
 
   it('explains a closed quiz', async () => {
     mockApi({
-      'GET /api/public/quizzes/AB3X9K': () =>
-        json(410, { error: { code: 'quiz_closed', message: 'This quiz is closed.' } }),
+      'GET /api/public/quizzes/AB3X9K': () => apiError(410, 'quiz_closed', API.quizClosed),
     });
     renderAt('/q/AB3X9K');
     expect(await screen.findByRole('heading', { name: 'This quiz is closed' })).toBeInTheDocument();
@@ -361,8 +278,7 @@ describe('coming back to the cover', () => {
     save(attempt);
     mockApi({
       'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
-      [`GET /api/public/attempts/${attempt.id}`]: () =>
-        json(404, { error: { code: 'not_found', message: 'Attempt not found.' } }),
+      [`GET /api/public/attempts/${attempt.id}`]: () => apiError(404, 'not_found', API.noSheet),
     });
     renderAt('/q/AB3X9K');
     await waitFor(() => expect(window.localStorage.getItem('zduno.attempts')).toBe('[]'));
@@ -556,8 +472,7 @@ describe('the answer sheet', () => {
     const attempt = sheet();
     saveAttempt({ attemptId: attempt.id, token: 'stale-token', code: 'AB3X9K', name: 'Pat' });
     mockApi({
-      [`GET /api/public/attempts/${attempt.id}`]: () =>
-        json(404, { error: { code: 'not_found', message: 'Attempt not found.' } }),
+      [`GET /api/public/attempts/${attempt.id}`]: () => apiError(404, 'not_found', API.noSheet),
     });
     renderAt(`/a/${attempt.id}`);
     expect(
@@ -575,7 +490,7 @@ describe('the answer sheet', () => {
     });
     saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
     let removed = false;
-    const missing = () => json(404, { error: { code: 'not_found', message: 'Attempt not found.' } });
+    const missing = () => apiError(404, 'not_found', API.noSheet);
     mockApi({
       [`GET /api/public/attempts/${attempt.id}`]: () => (removed ? missing() : json(200, attempt)),
       [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
@@ -637,13 +552,13 @@ describe('the answer sheet', () => {
       [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
         tries += 1;
         return tries === 1
-          ? json(503, { error: { code: 'unavailable', message: 'The server is busy. Try again.' } })
+          ? apiError(500, 'internal_error', API.serverError)
           : json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' });
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderAt(`/a/${attempt.id}`);
-    expect(await screen.findByText('The server is busy. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(API.serverError)).toBeInTheDocument();
     // Answers would be refused now, so none is offered while the hand-in is retried.
     expect(screen.queryByRole('button', { name: 'Mark answer' })).not.toBeInTheDocument();
     await act(async () => {
@@ -690,9 +605,12 @@ describe('the answer sheet', () => {
     expect(await screen.findByText(label, { selector: 'header span' })).toBeInTheDocument();
   });
 
-  it.each([403, 410])(
+  it.each([
+    [403, 'forbidden', API.forbidden],
+    [410, 'quiz_closed', API.closedWhileAnswering],
+  ])(
     're-reads the sheet instead of retrying when the hand-in is refused (%s)',
-    async (status) => {
+    async (status, code, message) => {
       const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
       saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
       let reads = 0;
@@ -701,8 +619,7 @@ describe('the answer sheet', () => {
           reads += 1;
           return json(200, attempt);
         },
-        [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
-          json(status, { error: { code: 'refused', message: 'Refused.' } }),
+        [`POST /api/public/attempts/${attempt.id}/finish`]: () => apiError(status, code, message),
       });
       vi.useFakeTimers({ shouldAdvanceTime: true });
       renderAt(`/a/${attempt.id}`);
@@ -723,10 +640,10 @@ describe('the answer sheet', () => {
         json(200, { ...attempt, serverTime: new Date().toISOString() }),
       [`POST /api/public/attempts/${attempt.id}/answers`]: async () => {
         await new Promise((resolve) => setTimeout(resolve, 2200));
-        return json(403, { error: { code: 'time_up', message: 'Time is up.' } });
+        return apiError(409, 'time_up', API.timeUp);
       },
       [`POST /api/public/attempts/${attempt.id}/finish`]: () =>
-        json(503, { error: { code: 'unavailable', message: 'Busy.' } }),
+        apiError(500, 'internal_error', API.serverError),
     });
     renderAt(`/a/${attempt.id}`);
     const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
@@ -739,7 +656,7 @@ describe('the answer sheet', () => {
 });
 
 describe('the cover of a closed quiz and of changing codes', () => {
-  const closed = () => json(410, { error: { code: 'quiz_closed', message: 'This quiz is closed.' } });
+  const closed = () => apiError(410, 'quiz_closed', API.quizClosed);
 
   it('still offers the result of a finished sheet from this device', async () => {
     const done = sheet({ finished: true, endedBy: 'closed', finishedAt: new Date().toISOString() });
@@ -881,8 +798,7 @@ describe('handing in chosen answers that were not marked', () => {
         const body = (await request.json()) as { questionId: string; response: string[] };
         order.push(`answer ${body.questionId} ${body.response.join(',')}`);
         // Recorded on an earlier try whose reply was lost: counts as marked.
-        if (body.questionId === 'q3')
-          return json(409, { error: { code: 'already_answered', message: 'Already answered.' } });
+        if (body.questionId === 'q3') return apiError(409, 'already_answered', API.alreadyMarked);
         return json(200, { questionId: body.questionId, correct: true, pointsAwarded: 1, score: 1 });
       },
       [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
@@ -915,8 +831,7 @@ describe('handing in chosen answers that were not marked', () => {
       [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
       [`POST /api/public/attempts/${attempt.id}/answers`]: async (request) => {
         const body = (await request.json()) as { questionId: string };
-        if (body.questionId === 'q2')
-          return json(400, { error: { code: 'invalid', message: 'Choose at least one option.' } });
+        if (body.questionId === 'q2') return apiError(400, 'invalid_response', API.notAnOption);
         return json(200, { questionId: body.questionId, correct: true, pointsAwarded: 1, score: 1 });
       },
       [`POST /api/public/attempts/${attempt.id}/finish`]: () => finished(attempt),
@@ -927,7 +842,7 @@ describe('handing in chosen answers that were not marked', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
 
-    expect(await within(second).findByRole('alert')).toHaveTextContent('Choose at least one option.');
+    expect(await within(second).findByRole('alert')).toHaveTextContent(API.notAnOption);
     expect(within(second).getByRole('button', { name: 'Mark answer' })).toHaveFocus();
     expect(screen.getByText(/the sheet is not handed in yet/)).toBeInTheDocument();
     expect(calls.some((call) => call.url.endsWith('/finish'))).toBe(false);
@@ -956,7 +871,7 @@ describe('marks that cross the network', () => {
         ),
       [`POST /api/public/attempts/${attempt.id}/answers`]: () => {
         recorded = true;
-        return json(409, { error: { code: 'already_answered', message: 'You have already answered.' } });
+        return apiError(409, 'already_answered', API.alreadyMarked);
       },
     });
     renderAt(`/a/${attempt.id}`);
@@ -1004,7 +919,10 @@ describe('marks that cross the network', () => {
     expect(screen.getByLabelText('Score 1 of 3')).toBeInTheDocument();
   });
 
-  it.each([408, 429])('tries the hand-in at 0:00 again after %s', async (status) => {
+  it.each([
+    [408, 'bad_request', API.unreadable],
+    [429, 'too_many_requests', API.tooManyPerSheet(5)],
+  ])('tries the hand-in at 0:00 again after %s', async (status, code, message) => {
     const attempt = sheet({ deadlineAt: new Date(Date.now() - 1000).toISOString() });
     saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
     let tries = 0;
@@ -1013,7 +931,7 @@ describe('marks that cross the network', () => {
       [`POST /api/public/attempts/${attempt.id}/finish`]: () => {
         tries += 1;
         return tries === 1
-          ? json(status, { error: { code: 'later', message: 'Later.' } })
+          ? apiError(status, code, message)
           : json(200, { ...attempt, finished: true, finishedAt: attempt.deadlineAt, endedBy: 'time_up' });
       },
     });
@@ -1048,14 +966,12 @@ describe('a cover that could not be opened', () => {
 
   it('says to wait after too many tries', async () => {
     mockApi({
-      'GET /api/public/quizzes/AB3X9K': () =>
-        json(429, {
-          error: { code: 'too_many_requests', message: 'Too many requests. Try again in 1 minute.' },
-        }),
+      'GET /api/public/quizzes/AB3X9K': () => apiError(429, 'too_many_requests', API.tooManyPerAddress),
     });
     renderAt('/q/AB3X9K');
     expect(await screen.findByRole('heading', { name: 'Too many tries in a row' })).toBeInTheDocument();
-    expect(screen.getByText('Wait a minute, then try again.')).toBeInTheDocument();
+    // The server's words say how long to wait.
+    expect(screen.getByText(API.tooManyPerAddress)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
