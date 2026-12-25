@@ -4,7 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
-RUN npm run build && find dist -name '*.map' -delete
+RUN npm run build && find dist -name '*.map' -delete \
+ && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.html' -o -name '*.json' -o -name '*.webmanifest' \) -exec gzip -k -9 {} +
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
