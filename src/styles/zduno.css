@@ -29,6 +29,14 @@
  * change; graphite (what a person did) and the red pen (grading) never do. Every ink keeps at
  * least 4.5:1 against the sheet. Set on <html data-theme="…">; no attribute = form green.
  */
+/* The default green again, for an element inside another ink (the colour swatches in Account). */
+[data-theme='form'] {
+  --color-form: #2f7d55;
+  --color-form-strong: #22603f;
+  --color-form-tint: #e2f0e6;
+  --color-form-line: #9ccbaa;
+  --color-desk: #e9ece6;
+}
 [data-theme='ink'] {
   --color-form: #2b5d9e;
   --color-form-strong: #1f477a;
@@ -273,7 +281,8 @@
   .btn:active:not(:disabled) {
     transform: translateY(1px);
   }
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.45;
   }
@@ -305,7 +314,7 @@
     color: var(--color-form-strong);
   }
   @media (hover: hover) {
-    .btn-secondary:hover:not(:disabled) {
+    .btn-secondary:hover:not(:disabled, [aria-disabled='true']) {
       background: var(--color-form-tint);
     }
   }
@@ -318,6 +327,13 @@
   @media (hover: hover) {
     .btn-quiet:hover:not(:disabled) {
       background: var(--color-form-tint);
+    }
+    /* On a tinted plate (a notice) the tint is invisible: the sheet colour and an underline show it. */
+    .notice .btn-quiet:hover:not(:disabled),
+    .bg-form-tint .btn-quiet:hover:not(:disabled) {
+      background: var(--color-sheet);
+      text-decoration-line: underline;
+      text-underline-offset: 3px;
     }
   }
 

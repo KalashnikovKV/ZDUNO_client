@@ -1,7 +1,17 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { errorMessage } from '../src/api/quizApi';
-import { findAttempt, forgetAttempt, latestAttemptFor, MAX_AGE_MS, saveAttempt } from '../src/lib/attempts';
+import {
+  findAttempt,
+  FINISHED_MAX_AGE_MS,
+  forgetAllAttempts,
+  forgetAttempt,
+  hasSavedAttempts,
+  latestAttemptFor,
+  markFinished,
+  MAX_AGE_MS,
+  saveAttempt,
+} from '../src/lib/attempts';
 import { cleanCode } from '../src/lib/code';
 import { wedge } from '../src/lib/dial';
 import { verdictFor } from '../src/lib/grade';
@@ -29,10 +39,10 @@ describe('helpers', () => {
   });
 
   it('names the grade', () => {
-    expect(verdictFor(6, 6)).toBe('Full marks');
-    expect(verdictFor(5, 6)).toBe('Well done');
-    expect(verdictFor(3, 6)).toBe('Good effort');
-    expect(verdictFor(0, 6)).toBe('Worth another look');
+    expect(verdictFor(6, 6)).toBe('Full score');
+    expect(verdictFor(5, 6)).toBe('Most answers correct');
+    expect(verdictFor(3, 6)).toBe('Some answers correct');
+    expect(verdictFor(0, 6)).toBe('Few answers correct');
   });
 
   it('explains errors in plain words', () => {
@@ -76,15 +86,56 @@ describe('saved attempts', () => {
     try {
       saveAttempt({ attemptId: 'old', token: 'token-old', code: 'ABCDEF', name: 'Yesterday' });
       spy.mockReturnValue(now - MAX_AGE_MS + 60_000);
-      saveAttempt({ attemptId: 'recent', token: 'token-recent', code: 'ABCDEF', name: 'This morning' });
+      saveAttempt({ attemptId: 'recent', token: 'token-recent', code: 'QWERTY', name: 'This morning' });
       spy.mockReturnValue(now);
       expect(findAttempt('old')).toBeUndefined();
-      expect(latestAttemptFor('ABCDEF')?.name).toBe('This morning');
+      expect(latestAttemptFor('ABCDEF')).toBeUndefined();
+      expect(latestAttemptFor('QWERTY')?.name).toBe('This morning');
       // Removed from storage itself, not only hidden.
       expect(stored().map((x) => x.attemptId)).toEqual(['recent']);
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('keeps a handed-in sheet two hours, not a day', () => {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      saveAttempt({ attemptId: 'done', token: 'token-done', code: 'ABCDEF', name: 'Pat' });
+      saveAttempt({ attemptId: 'open', token: 'token-open', code: 'QWERTY', name: 'Pat' });
+      markFinished('done');
+      spy.mockReturnValue(now + FINISHED_MAX_AGE_MS - 1000);
+      expect(findAttempt('done')).toBeDefined();
+      spy.mockReturnValue(now + FINISHED_MAX_AGE_MS + 1000);
+      expect(findAttempt('done')).toBeUndefined();
+      expect(findAttempt('open')).toBeDefined();
+      expect(stored().map((x) => x.attemptId)).toEqual(['open']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps one open sheet per code, and the finished ones', () => {
+    saveAttempt({ attemptId: 'first', token: 'token-1', code: 'ABCDEF', name: 'Pat' });
+    markFinished('first');
+    saveAttempt({ attemptId: 'second', token: 'token-2', code: 'ABCDEF', name: 'Pat' });
+    saveAttempt({ attemptId: 'other', token: 'token-o', code: 'QWERTY', name: 'Pat' });
+    saveAttempt({ attemptId: 'third', token: 'token-3', code: 'ABCDEF', name: 'Bea' });
+    expect(findAttempt('second')).toBeUndefined();
+    expect(findAttempt('first')).toBeDefined();
+    expect(findAttempt('other')).toBeDefined();
+    expect(latestAttemptFor('ABCDEF')?.attemptId).toBe('third');
+  });
+
+  it('forgets every sheet on this device at once', () => {
+    expect(hasSavedAttempts()).toBe(false);
+    saveAttempt({ attemptId: 'a', token: 'token-a', code: 'ABCDEF', name: 'Pat' });
+    saveAttempt({ attemptId: 'b', token: 'token-b', code: 'QWERTY', name: 'Bea' });
+    expect(hasSavedAttempts()).toBe(true);
+    forgetAllAttempts();
+    expect(hasSavedAttempts()).toBe(false);
+    expect(window.localStorage.getItem('zduno.attempts')).toBeNull();
   });
 
   it('keeps entries written before savedAt existed, and starts their day now', () => {

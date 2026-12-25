@@ -18,7 +18,7 @@ export function CodeBoxes({ id, value, onChange, invalid, describedBy, autoFocus
   const [focused, setFocused] = useState(false);
   const active = Math.min(value.length, CODE_LENGTH - 1);
   return (
-    <div className="relative inline-flex gap-1.5 sm:gap-2">
+    <div className="relative inline-flex gap-1.5 rounded-[4px] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-form sm:gap-2">
       {Array.from({ length: CODE_LENGTH }, (_, index) => (
         <span
           key={index}

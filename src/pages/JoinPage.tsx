@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { forgetAllAttempts, hasSavedAttempts } from '../lib/attempts';
 import { CODE_LENGTH } from '../lib/code';
 import { useTheme } from '../lib/theme';
 import { CodeBoxes } from '../ui/CodeBoxes';
@@ -9,6 +10,9 @@ export function JoinPage() {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [touched, setTouched] = useState(false);
+  // A shared phone or kiosk: the next person can clear every sheet kept here.
+  const [kept, setKept] = useState(hasSavedAttempts);
+  const [cleared, setCleared] = useState(false);
   const incomplete = code.length < CODE_LENGTH;
   // The join page belongs to no company: always the default form green.
   useTheme(undefined);
@@ -51,6 +55,25 @@ export function JoinPage() {
             Open the quiz
           </button>
         </form>
+        {kept ? (
+          <div className="border-t border-form-line px-6 py-4 sm:px-9">
+            <button
+              type="button"
+              className="btn btn-quiet -mx-2 whitespace-normal"
+              onClick={() => {
+                forgetAllAttempts();
+                setKept(false);
+                setCleared(true);
+                document.getElementById('code')?.focus();
+              }}
+            >
+              Forget all sheets on this device
+            </button>
+          </div>
+        ) : null}
+        <p role="status" className={cleared ? 'px-6 pb-4 text-sm text-graphite-soft sm:px-9' : 'sr-only'}>
+          {cleared ? 'This device no longer keeps any sheets.' : ''}
+        </p>
       </section>
     </main>
   );
