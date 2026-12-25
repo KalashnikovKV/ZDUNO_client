@@ -1,4 +1,4 @@
-/* Join and message screens: a blank form lying on the desk, top-left, with registration marks. */
+/* Join and message screens: a blank form in the middle of the desk, with registration marks. */
 .join-sheet {
   position: relative;
   --mark: var(--color-graphite);

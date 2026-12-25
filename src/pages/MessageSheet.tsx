@@ -35,7 +35,7 @@ export function MessageSheet({
   }, [focusTitle]);
   return (
     <main className="mx-auto min-h-dvh max-w-6xl px-3 pb-8 pt-[12vh] sm:px-6">
-      <section className="sheet w-full max-w-[29rem]" aria-busy={busy || undefined}>
+      <section className="sheet mx-auto w-full max-w-[29rem]" aria-busy={busy || undefined}>
         <header className="border-b-2 border-rule px-6 py-4 sm:px-9">
           <Link to="/">
             <Logo className="text-[1.75rem]" />
