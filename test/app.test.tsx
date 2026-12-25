@@ -154,7 +154,7 @@ describe('a quiz with a pass mark', () => {
 
   it.each([
     [true, 'Passed', 'The pass mark is 80% of the points.'],
-    [false, 'Not passed this time', 'The pass mark is 80% of the points. You can take the quiz again.'],
+    [false, 'Not passed', 'The pass mark is 80% of the points. You can take the quiz again.'],
   ])('shows the server’s verdict (passed: %s)', async (passed, heading, note) => {
     const done = sheet({
       finished: true,
