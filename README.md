@@ -14,7 +14,7 @@
 ![Redux Toolkit](https://img.shields.io/badge/RTK_Query-2.17-2F7D55?logo=redux&logoColor=white)
 ![Vite 8](https://img.shields.io/badge/Vite-8-2B2E33?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind-4-2F7D55?logo=tailwindcss&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-75_passing-2F7D55)
+![Tests](https://img.shields.io/badge/tests-88_passing-2F7D55)
 ![npm audit](https://img.shields.io/badge/npm_audit-0_vulnerabilities-2F7D55)
 
 [Как это выглядит](#как-это-выглядит) · [Запуск](#запуск) · [Дизайн](#дизайн-бланк-ответов) · [Безопасность](#безопасность) · [Разработка](#разработка)
@@ -127,13 +127,13 @@ npm run build        # → dist/
 ```text
 src/
 ├── pages/        JoinPage (код) → CoverPage (имя) → SheetPage (лист и итог), MessageSheet
-├── components/   QuestionRow, Timer, ResultBlock
+├── components/   QuestionRow, Timer, ResultBlock, FocusOnNavigate
 ├── ui/           Logo, PenMark, CodeBoxes, Field — общие с панелью
 ├── api/          quizApi.ts — RTK Query к /api/public/*
-├── lib/          код квиза, время и таймер, сохранённые попытки, вердикт
-└── styles/       zduno.css — токены и классы дизайн-системы
+├── lib/          код квиза, время и таймер, заголовок вкладки, сохранённые попытки, вердикт
+└── styles/       zduno.css — токены и классы дизайн-системы; join, sheet, cover, result.css — экраны
 nginx/            конфиг и заголовки безопасности для образа
-test/             app.test.tsx (сценарии), units.test.ts, api-mock.ts
+test/             app.test.tsx (сценарии), result.test.tsx, title.test.tsx, units.test.ts, api-mock.ts
 ```
 
 </details>
