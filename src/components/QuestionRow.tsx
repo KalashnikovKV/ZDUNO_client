@@ -99,7 +99,7 @@ export function QuestionRow({ attemptId, number, question, locked, onDraft }: Qu
             </label>
             <input
               id={`${uid}-text`}
-              className="input"
+              className="input input-line"
               value={chosen[0] ?? ''}
               onChange={(event) => {
                 reset();
