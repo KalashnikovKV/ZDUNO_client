@@ -1,53 +1,57 @@
-/*
- * The result: a rubber stamp over the score, and a print-out of it.
- * The stamp is part of grading, so a pass is in red pen; a fail stays graphite (DESIGN.md).
- * The rough edge is a mask from public/stamp-edge.svg, loaded under the CSP's img-src 'self'.
- */
-.stamp {
-  display: inline-block;
-  border: 3px solid currentColor;
-  border-radius: 4px;
-  padding: 0.15em 0.6em;
-  color: var(--color-pen);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  line-height: 1.1;
-  text-transform: uppercase;
-  transform: rotate(-6deg);
-  -webkit-mask: url('/stamp-edge.svg') center / 100% 100% no-repeat;
-  mask: url('/stamp-edge.svg') center / 100% 100% no-repeat;
-  animation: stamp-thud 200ms cubic-bezier(0.3, 0, 0.4, 1) both;
+/* The result: a bubble per question, the score, and a print-out of it. */
+.score-bubbles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+/* More questions make smaller bubbles, so the score stays on the first screen. */
+.score-bubbles[data-many] {
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.5rem;
+}
+.score-bubbles > span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 3px solid var(--color-ink);
+  border-radius: 50%;
+}
+.score-bubbles[data-many] > span {
+  border-width: 2px;
+}
+.score-bubbles > [data-kind='tick'] {
+  border-color: var(--color-mark);
+  background: var(--color-mark);
+  color: var(--color-page);
+}
+.score-bubbles > [data-kind='blank'] {
+  border-style: dashed;
+}
+.score-bubbles svg {
+  width: 50%;
+  height: 50%;
 }
 
-.stamp[data-passed='false'] {
-  color: var(--color-graphite);
+/* The server's verdict against the pass mark: a filled pill for a pass, an outlined one otherwise. */
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem 0.5rem 1rem;
+  border: 3px solid var(--color-ink);
+  border-radius: 2rem;
 }
-
-@keyframes stamp-thud {
-  0% {
-    opacity: 0;
-    transform: rotate(-6deg) scale(1.25);
-  }
-  70% {
-    opacity: 1;
-    transform: rotate(-6deg) scale(0.96);
-  }
-  100% {
-    transform: rotate(-6deg) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .stamp {
-    animation: none;
-  }
+.outcome[data-passed='true'] {
+  border-color: var(--color-correct-fill);
+  background: var(--color-correct-fill);
+  color: #ffffff;
 }
 
 .result-print-only {
   display: none;
 }
 
-/* Printed, the result becomes a one-page certificate: quiz, name, date, score and stamp. */
+/* Printed, the result becomes one page: quiz, name, date, score and verdict. */
 @media print {
   @page {
     size: A5;
@@ -55,30 +59,23 @@
   }
 
   html,
+  html.stage,
   body {
     background: #fff;
   }
 
-  main:has(.result-sheet) {
+  .screen:has(> .result-sheet) {
     max-width: none;
-    margin: 0;
+    min-height: 0;
     padding: 0;
   }
 
-  .sheet:has(> .result-sheet) {
-    border: 0;
-    box-shadow: none;
-    min-height: 0;
-  }
-
-  .sheet:has(> .result-sheet) > :not(.result-sheet),
+  .screen:has(> .result-sheet) > :not(.result-sheet),
   .result-no-print {
     display: none !important;
   }
 
   .result-sheet {
-    border: 0;
-    padding: 0;
     break-inside: avoid;
   }
 
@@ -87,19 +84,18 @@
     width: 100%;
   }
 
-  .result-sheet,
-  .stamp {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+  .score-bubbles {
+    grid-template-columns: repeat(auto-fill, 10mm);
+    gap: 2mm;
+  }
+  .score-bubbles > [data-kind='tick'] {
+    color: #fff;
   }
 
-  /*
-   * Printed, the stamp drops its rough edge: Chrome's PDF output (print preview, Save as PDF)
-   * paints a solid sliver beside a tilted box with a mask. The plain border prints clean.
-   */
-  .stamp {
-    -webkit-mask: none;
-    mask: none;
-    animation: none;
+  .result-sheet,
+  .score-bubbles > span,
+  .outcome {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

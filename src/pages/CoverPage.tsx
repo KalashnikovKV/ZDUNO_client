@@ -115,10 +115,9 @@ function Cover({ code }: { code: string }) {
     return (
       <MessageSheet
         title="This quiz is closed"
-        stamp="CLOSED"
         action={
           previous && earlier?.finished ? (
-            <Link to={`/a/${previous.attemptId}`} className="btn btn-primary">
+            <Link to={`/a/${previous.attemptId}`} className="btn btn-primary btn-big">
               See my result
             </Link>
           ) : null
@@ -136,7 +135,7 @@ function Cover({ code }: { code: string }) {
         action={
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-big"
             disabled={isFetching}
             onClick={() => void refetch()}
           >
@@ -190,139 +189,124 @@ function Cover({ code }: { code: string }) {
   const feedback = feedbackOf(quiz.feedback);
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-6xl sm:px-6 sm:pt-[12vh] sm:pb-10">
-      <section className="sheet cover mx-auto min-h-dvh w-full max-w-[40rem] border-x-0 sm:min-h-0 sm:border-x">
-        <header className="flex items-center justify-between gap-4 border-b-2 border-rule px-6 py-4 sm:px-10">
-          <Link
-            to="/"
-            aria-label="ZDUNO, join another quiz"
-            className="inline-flex shrink-0 items-center pointer-coarse:min-h-11"
-          >
-            <Logo className="text-[1.75rem]" />
-          </Link>
-          <p className="text-right">
-            <span className="label">Quiz code</span>
-            <span className="cover-code condensed tabular text-lg font-semibold">{code}</span>
-          </p>
-        </header>
+    <main className="screen">
+      <header className="screen-head">
+        <Link
+          to="/"
+          aria-label="ZDUNO, join another quiz"
+          className="inline-flex shrink-0 items-center pointer-coarse:min-h-11"
+        >
+          <Logo className="text-2xl" />
+        </Link>
+        <p>
+          <span className="sr-only">Quiz code </span>
+          <span className="text-xl font-semibold tracking-wider">{code}</span>
+        </p>
+      </header>
 
-        <div className="px-6 pt-8 sm:px-10">
-          <h1 className="text-[2.25rem] sm:text-[2.625rem]">{quiz.title}</h1>
-          {quiz.description ? (
-            <p className="mt-3 max-w-[60ch] text-graphite-soft">{quiz.description}</p>
-          ) : null}
-        </div>
+      <h1 className="mt-8 break-words">{quiz.title}</h1>
+      {quiz.description ? <p className="mt-3 text-lg">{quiz.description}</p> : null}
 
-        <dl className="cover-fields mt-7 border-y border-form-line bg-form-line">
-          {[
-            ['Company', quiz.companyName],
-            ['Questions', String(quiz.questionCount)],
-            ['Time limit', spoken(quiz.timeLimitSeconds)],
-            ['Points', String(quiz.maxScore)],
-            ['Pass mark', quiz.passPercent === null ? 'None' : `${quiz.passPercent}%`],
-          ].map(([label, value]) => (
-            <div key={label} className="cover-field">
-              <dt className="label">{label}</dt>
-              <dd className="condensed tabular text-xl font-semibold break-words">{value}</dd>
-            </div>
-          ))}
-          <div className="cover-field cover-field--wide">
-            <dt className="label">Marks</dt>
-            <dd className="max-w-[60ch]">{MARKS_ON_COVER[feedback]}</dd>
+      <dl className="facts mt-7">
+        {[
+          ['Company', quiz.companyName],
+          ['Questions', String(quiz.questionCount)],
+          ['Time limit', spoken(quiz.timeLimitSeconds)],
+          ['Points', String(quiz.maxScore)],
+          ['Pass mark', quiz.passPercent === null ? 'None' : `${quiz.passPercent}%`],
+        ].map(([label, value], index) => (
+          <div key={label} className="min-w-0" data-wide={index === 0 || undefined}>
+            <dt className="caption">{label}</dt>
+            <dd className="text-xl font-semibold break-words">{value}</dd>
           </div>
-        </dl>
+        ))}
+        <div data-wide>
+          <dt className="caption">Marks</dt>
+          <dd>{MARKS_ON_COVER[feedback]}</dd>
+        </div>
+      </dl>
 
-        {previous && !earlierGone ? (
-          <EarlierSheet
-            saved={previous}
-            attempt={earlier}
-            secondsLeft={secondsLeft}
-            onForget={forgetEarlier}
-            onDeleted={onEarlierDeleted}
-          />
-        ) : deleted ? (
-          <p ref={deletedRef} tabIndex={-1} role="status" className="notice mx-6 mt-6 sm:mx-10">
-            {deleted === 'deleted'
-              ? 'Your sheet is deleted. Your name, answers and score are erased from ZDUNO, and the organizer no longer sees them.'
-              : 'This sheet was already deleted, so nothing is left of it on ZDUNO. This device has forgotten it too.'}
-          </p>
-        ) : null}
+      {previous && !earlierGone ? (
+        <EarlierSheet
+          saved={previous}
+          attempt={earlier}
+          secondsLeft={secondsLeft}
+          onForget={forgetEarlier}
+          onDeleted={onEarlierDeleted}
+        />
+      ) : deleted ? (
+        <p ref={deletedRef} tabIndex={-1} role="status" className="notice mt-7">
+          {deleted === 'deleted'
+            ? 'Your sheet is deleted. Your name, answers and score are erased from ZDUNO, and the organizer no longer sees them.'
+            : 'This sheet was already deleted, so nothing is left of it on ZDUNO. This device has forgotten it too.'}
+        </p>
+      ) : null}
 
-        <form onSubmit={onSubmit} className="px-6 pb-9 pt-7 sm:px-10" noValidate>
-          <Field
+      <form onSubmit={onSubmit} className="mt-8 flex flex-1 flex-col" noValidate>
+        <Field id="name" label="Your name" error={nameError} hint="The organizer sees it next to your score.">
+          <input
             id="name"
-            label="Your name"
-            error={nameError}
-            hint="The organizer sees it next to your score."
+            className="input input-big"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setNameError(null);
+            }}
+            maxLength={60}
+            autoComplete="name"
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? 'name-error' : 'name-hint'}
+          />
+        </Field>
+        {idLabel === null ? null : (
+          <Field
+            id="participant-id"
+            label={idLabel}
+            error={idError}
+            hint="Only the organizer sees it, next to your name."
+            className="mt-6"
           >
             <input
-              id="name"
-              className="input cover-line text-xl"
-              value={name}
+              id="participant-id"
+              className="input input-big"
+              value={participantId}
               onChange={(event) => {
-                setName(event.target.value);
-                setNameError(null);
+                setParticipantId(event.target.value);
+                setIdError(null);
               }}
-              maxLength={60}
-              autoComplete="name"
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameError ? 'name-error' : 'name-hint'}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
             />
           </Field>
-          {idLabel === null ? null : (
-            <Field
-              id="participant-id"
-              label={idLabel}
-              error={idError}
-              hint="Only the organizer sees it, next to your name."
-              className="mt-6"
-            >
-              <input
-                id="participant-id"
-                className="input cover-line text-xl"
-                value={participantId}
-                onChange={(event) => {
-                  setParticipantId(event.target.value);
-                  setIdError(null);
-                }}
-                maxLength={64}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </Field>
-          )}
-          {started.error && !refusedField ? (
-            <p role="alert" className="notice mt-5" data-tone="error">
-              {errorMessage(started.error)}
-            </p>
-          ) : null}
-          <div className="cover-foot mt-8">
-            <p className="condensed text-lg font-semibold text-form">
-              Do not turn the page until you are ready.
-            </p>
-            <button
-              type="submit"
-              className={`btn w-full sm:w-auto ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
-              disabled={started.isLoading}
-            >
-              {started.isLoading
-                ? 'Starting…'
-                : stillOpen
-                  ? 'Start a new sheet'
-                  : takenBefore
-                    ? 'Start again'
-                    : 'Start the quiz'}
-            </button>
-          </div>
-          <p className="mt-3 text-sm text-graphite-soft">
-            {stillOpen
-              ? 'A new sheet does not replace the open one: the organizer sees both.'
-              : feedback === 'instant'
-                ? 'The timer starts when you press Start. Each answer is final once marked.'
-                : 'The timer starts when you press Start. Each answer is saved as you choose it.'}
+        )}
+        {started.error && !refusedField ? (
+          <p role="alert" className="notice mt-5" data-tone="error">
+            {errorMessage(started.error)}
           </p>
-        </form>
-      </section>
+        ) : null}
+        <div className="screen-gap" />
+        <button
+          type="submit"
+          className={`btn btn-big ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
+          disabled={started.isLoading}
+        >
+          {started.isLoading
+            ? 'Starting…'
+            : stillOpen
+              ? 'Start a new sheet'
+              : takenBefore
+                ? 'Start again'
+                : 'Start the quiz'}
+        </button>
+        <p className="mt-3 text-small text-ink-soft">
+          {stillOpen
+            ? 'A new sheet does not replace the open one: the organizer sees both.'
+            : feedback === 'instant'
+              ? 'The timer starts when you press Start. Each answer is final once marked.'
+              : 'The timer starts when you press Start. Each answer is saved as you choose it.'}
+        </p>
+      </form>
     </main>
   );
 }
@@ -361,12 +345,12 @@ function EarlierSheet({
   // re-reads the sheet on every visit, so they show here once the quiz is closed.
   const awaiting = attempt?.finished && (attempt.marks === 'hidden' || attempt.score === null);
   return (
-    <div className="notice mx-6 mt-6 sm:mx-10">
+    <div className="notice mt-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {awaiting ? (
           <div className="min-w-0 break-words">
             <p className="font-semibold">
-              {ENDED_SHORT[attempt.endedBy ?? 'handed_in']} · marks after the quiz closes
+              {ENDED_SHORT[attempt.endedBy ?? 'handed_in']}, marks after the quiz closes
             </p>
             <p>Sheet of {attempt.participantName}. Come back here then to see your marks.</p>
           </div>
@@ -412,7 +396,7 @@ function OpenSheet({
   const answered = attempt.questions.filter((question) => question.answer !== null).length;
   const timeUp = secondsLeft === 0;
   return (
-    <div className="notice mx-6 mt-6 sm:mx-10">
+    <div className="notice mt-7">
       <p className="font-semibold">{timeUp ? 'Your time is up' : 'Your sheet is still open'}</p>
       <p className="break-words">
         {attempt.participantName}, {answered} of {attempt.questions.length} answered

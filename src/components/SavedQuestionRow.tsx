@@ -1,18 +1,16 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { SheetQuestion } from '../api/quizApi';
 import { TYPING_PAUSE_MS, type AnswerSaver, type SaveStatus } from '../lib/autosave';
-import { markOf } from '../lib/sheet';
-import { Blank, Choices, QuestionFrame, TypedLine, Verdict } from './QuestionParts';
+import { Blank, Choices, QuestionFrame, TypedLine } from './QuestionParts';
 
 interface SavedQuestionRowProps {
-  number: number;
   question: SheetQuestion;
-  /** Handed in, or time is up: nothing can be changed. */
+  /** This question is the one on screen. */
+  current: boolean;
+  /** Time is up: nothing can be changed. */
   locked: boolean;
-  /** Handed in: the row shows what the server holds, and its mark if the server shows it. */
-  finished: boolean;
-  /** The server shows marks on this sheet: a blank is crossed out in red pen. */
-  penMarks: boolean;
+  /** Goes on to the next question; undefined on the last one. */
+  next?: () => void;
   saver: AnswerSaver;
 }
 
@@ -22,14 +20,7 @@ interface SavedQuestionRowProps {
  * left), and can be changed or cleared until the sheet is handed in. A quiet line says whether the
  * server has it.
  */
-export function SavedQuestionRow({
-  number,
-  question,
-  locked,
-  finished,
-  penMarks,
-  saver,
-}: SavedQuestionRowProps) {
+export function SavedQuestionRow({ question, current, locked, next, saver }: SavedQuestionRowProps) {
   const uid = useId();
   useSyncExternalStore(saver.subscribe, saver.getVersion);
   const status = saver.status(question.id);
@@ -37,21 +28,19 @@ export function SavedQuestionRow({
   const [typed, setTyped] = useState<string | null>(null);
   const statusRef = useRef<HTMLSpanElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
-  const chosen = finished ? (question.answer?.response ?? []) : saver.chosen(question.id);
-  const lineValue = finished ? (chosen[0] ?? '') : (typed ?? chosen[0] ?? '');
-  const promptId = `${uid}-prompt`;
-  const correct = markOf(question, penMarks);
-  const refusal = status.kind === 'refused' && !finished ? status.message : undefined;
+  const chosen = saver.chosen(question.id);
+  const lineValue = typed ?? chosen[0] ?? '';
+  const refusal = status.kind === 'refused' ? status.message : undefined;
   const lineError = question.type === 'text' ? refusal : undefined;
 
   function toggle(optionId: string) {
-    const current = saver.chosen(question.id);
+    const picked = saver.chosen(question.id);
     const next =
       question.type === 'single'
         ? [optionId]
-        : current.includes(optionId)
-          ? current.filter((id) => id !== optionId)
-          : [...current, optionId];
+        : picked.includes(optionId)
+          ? picked.filter((id) => id !== optionId)
+          : [...picked, optionId];
     saver.choose(question.id, next);
   }
 
@@ -64,15 +53,49 @@ export function SavedQuestionRow({
   return (
     <QuestionFrame
       question={question}
-      penMarks={penMarks}
-      number={number}
-      filled={finished || question.answer !== null}
-      promptId={promptId}
+      current={current}
       onSubmit={(event) => {
         // Enter in the line saves it now.
         event.preventDefault();
         saver.flush(question.id);
       }}
+      footer={
+        <>
+          <div className="mb-3 flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2">
+            {locked && chosen.length === 0 && status.kind !== 'saving' ? (
+              <Blank />
+            ) : (
+              <>
+                <SaveLine
+                  ref={statusRef}
+                  status={status}
+                  hasAnswer={chosen.length > 0}
+                  // A refused typed answer says why under the line; here only that it is not saved.
+                  quiet={Boolean(lineError)}
+                  onRetry={() => {
+                    statusRef.current?.focus();
+                    void saver.retry();
+                  }}
+                />
+                {question.type !== 'text' && chosen.length > 0 && !locked ? (
+                  <button type="button" className="btn btn-quiet -mr-3 ml-auto" onClick={clear}>
+                    Clear answer
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+          {next && !locked ? (
+            <button
+              type="button"
+              className={`btn btn-big ${chosen.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={next}
+            >
+              Next question
+            </button>
+          ) : null}
+        </>
+      }
     >
       <div ref={formRef}>
         {question.type === 'text' ? (
@@ -91,7 +114,7 @@ export function SavedQuestionRow({
         ) : (
           <Choices
             question={question}
-            penMarks={penMarks}
+            mark={null}
             name={`${uid}-choice`}
             chosen={chosen}
             disabled={locked}
@@ -99,46 +122,12 @@ export function SavedQuestionRow({
           />
         )}
       </div>
-
-      {/* Handed in with an answer whose mark is not shown: the chosen bubbles say it all. */}
-      {finished && question.answer && correct === null ? null : (
-        <div className="mt-4 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
-          {finished ? (
-            correct === null ? (
-              <Blank pen={penMarks} />
-            ) : (
-              <Verdict correct={correct} points={question.points} />
-            )
-          ) : locked && chosen.length === 0 && status.kind !== 'saving' ? (
-            <Blank pen={penMarks} />
-          ) : (
-            <>
-              <SaveLine
-                ref={statusRef}
-                status={status}
-                hasAnswer={chosen.length > 0}
-                // A refused typed answer says why under the line; here only that it is not saved.
-                quiet={Boolean(lineError)}
-                onRetry={() => {
-                  statusRef.current?.focus();
-                  void saver.retry();
-                }}
-              />
-              {question.type !== 'text' && chosen.length > 0 && !locked ? (
-                <button type="button" className="btn btn-quiet -mx-2" onClick={clear}>
-                  Clear answer
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
-      )}
     </QuestionFrame>
   );
 }
 
 /**
- * Saving…, Saved or Cleared in print; Not saved with the reason and Try again. The quiet states
+ * Saving…, Saved or Cleared; Not saved with the reason and Try again. The quiet states
  * are read out politely; a failure is an alert.
  */
 function SaveLine({
@@ -161,7 +150,7 @@ function SaveLine({
         ref={ref}
         tabIndex={-1}
         aria-live="polite"
-        className={`condensed text-sm font-semibold outline-offset-4 ${failed ? 'text-pen' : 'text-graphite-soft'}`}
+        className={`font-semibold ${failed ? 'text-wrong' : 'text-ink-soft'}`}
       >
         {status.kind === 'saving'
           ? 'Saving…'
@@ -174,7 +163,7 @@ function SaveLine({
               : ''}
       </span>
       {failed && !quiet ? (
-        <p role="alert" className="min-w-0 basis-full text-sm text-pen sm:basis-auto">
+        <p role="alert" className="min-w-0 basis-full font-medium text-wrong">
           {status.message}
           {status.kind === 'failed'
             ? status.failure === 'limit'

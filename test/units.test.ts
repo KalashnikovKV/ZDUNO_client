@@ -14,7 +14,6 @@ import {
   saveAttempt,
 } from '../src/lib/attempts';
 import { cleanCode } from '../src/lib/code';
-import { wedge } from '../src/lib/dial';
 import { verdictFor } from '../src/lib/grade';
 import { clock, spoken, useSecondsLeft } from '../src/lib/time';
 
@@ -30,13 +29,6 @@ describe('helpers', () => {
     expect(spoken(40)).toBe('40 s');
     expect(spoken(120)).toBe('2 min');
     expect(spoken(185)).toBe('3 min 5 s');
-  });
-
-  it('draws the timer wedge', () => {
-    expect(wedge(0)).toBe('');
-    expect(wedge(1)).toContain('a13 13 0 1 1');
-    expect(wedge(0.25)).toBe('M20 20L20 7A13 13 0 0 1 33.00 20.00Z');
-    expect(wedge(0.75)).toContain('A13 13 0 1 1');
   });
 
   it('names the grade', () => {

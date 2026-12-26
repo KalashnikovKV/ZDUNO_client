@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Attempt } from '../src/api/quizApi';
 import { saveAttempt } from '../src/lib/attempts';
 import { API, apiError, json, mockApi } from './api-mock';
-import { COVER, renderAt, sheet } from './fixtures';
+import { COVER, renderAt, rowOf, sheet, showQuestion } from './fixtures';
 
 const save = (attempt: Attempt) =>
   saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
@@ -22,10 +22,12 @@ const finished = (attempt: Attempt) =>
 /** Chooses an answer in every question without pressing Mark answer. */
 async function chooseAll(typed = '112') {
   const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
-  const second = screen.getByRole('heading', { name: /nothing be left/ }).closest('li')!;
-  const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+  const second = rowOf(/nothing be left/);
+  const third = rowOf(/Emergency number/);
   await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+  await showQuestion(2);
   await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+  await showQuestion(3);
   await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), typed);
   return { first, second, third };
 }
@@ -96,10 +98,11 @@ describe('handing in chosen answers one at a time', () => {
     expect(calls.some((call) => call.url.endsWith('/finish'))).toBe(false);
     // A 429 is not followed by a re-read that would be refused as well.
     expect(calls.filter((call) => call.method === 'GET')).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Hand in the sheet' })).toHaveFocus());
+    await showQuestion(2);
     expect(within(second).getByRole('checkbox', { name: 'Fire doors' })).toBeChecked();
+    await showQuestion(3);
     expect(within(third).getByRole('textbox', { name: 'Your answer' })).toHaveValue('112');
-    const again = screen.getByRole('button', { name: 'Hand in the sheet' });
-    await waitFor(() => expect(again).toHaveFocus());
 
     await handInAnyway();
     expect(await screen.findByLabelText('Score 3 of 3')).toBeInTheDocument();
@@ -141,9 +144,11 @@ describe('a typed answer the server refuses', () => {
     });
     renderAt(`/a/${attempt.id}`);
     const { third } = await chooseAll('1\u200b12');
+    // Looking at another question: the refused one comes back on screen by itself.
+    await showQuestion(1);
     await handInAnyway();
 
-    const line = within(third).getByRole('textbox', { name: 'Your answer' });
+    const line = await within(third).findByRole('textbox', { name: 'Your answer' });
     await waitFor(() => expect(line).toHaveFocus());
     expect(line).toHaveAttribute('aria-invalid', 'true');
     expect(line).toHaveAccessibleDescription(API.hiddenCharacters);
@@ -179,7 +184,9 @@ describe('a typed answer the server refuses', () => {
         apiError(400, 'invalid_response', API.hiddenCharacters),
     });
     renderAt(`/a/${attempt.id}`);
-    const third = (await screen.findByRole('heading', { name: /Emergency number/ })).closest('li')!;
+    await screen.findByRole('heading', { name: /electrical fire/ });
+    const third = rowOf(/Emergency number/);
+    await showQuestion(3);
     const line = within(third).getByRole('textbox', { name: 'Your answer' });
     await userEvent.type(line, '\u202e211');
     await userEvent.click(within(third).getByRole('button', { name: 'Mark answer' }));

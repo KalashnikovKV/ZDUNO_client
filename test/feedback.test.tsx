@@ -5,7 +5,7 @@ import type { Attempt, Feedback } from '../src/api/quizApi';
 import { saveAttempt } from '../src/lib/attempts';
 import { LIMIT_PAUSE_MS } from '../src/lib/autosave';
 import { API, apiError, cleared, json, mockApi, saved } from './api-mock';
-import { COVER, renderAt, sheet } from './fixtures';
+import { COVER, renderAt, rowOf, sheet, showQuestion } from './fixtures';
 
 const save = (attempt: Attempt) =>
   saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
@@ -23,8 +23,8 @@ const stored = () =>
 
 const rows = async () => {
   const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
-  const second = screen.getByRole('heading', { name: /nothing be left/ }).closest('li')!;
-  const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+  const second = rowOf(/nothing be left/);
+  const third = rowOf(/Emergency number/);
   return { first, second, third };
 };
 
@@ -211,6 +211,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     });
     renderAt(`/a/${attempt.id}`);
     const { third } = await rows();
+    await showQuestion(3);
     const line = within(third).getByRole('textbox', { name: 'Your answer' });
     await userEvent.type(line, ' 112 ');
     // Typing: nothing sent per key.
@@ -250,9 +251,12 @@ describe('a sheet that saves answers as they are chosen', () => {
     });
     renderAt(`/a/${attempt.id}`);
     const { first, second } = await rows();
+    await showQuestion(2);
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Escape routes' }));
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await showQuestion(1);
     await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await showQuestion(2);
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Your locker' }));
     await waitFor(() => expect(within(second).getByText('Saved')).toBeInTheDocument(), { timeout: 2000 });
     expect(within(first).getByText('Saved')).toBeInTheDocument();
@@ -341,6 +345,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     });
     renderAt(`/a/${attempt.id}`);
     const { third } = await rows();
+    await showQuestion(3);
     const line = within(third).getByRole('textbox', { name: 'Your answer' });
     await userEvent.type(line, '1\u200b12');
     await userEvent.tab();
@@ -394,6 +399,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
     await within(first).findByText('Saved');
     // Typed, and handed in before the pause in typing is over.
+    await showQuestion(3);
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '112');
     await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
     expect(screen.getByText('One question is still blank. Blank answers score 0.')).toBeInTheDocument();
@@ -413,6 +419,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     });
     renderAt(`/a/${attempt.id}`);
     const { third } = await rows();
+    await showQuestion(3);
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '112');
     await userEvent.click(screen.getByRole('button', { name: 'Hand in the sheet' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hand in anyway' }));
@@ -435,6 +442,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     mockApi({ [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt) });
     renderAt(`/a/${attempt.id}`);
     const { third } = await rows();
+    await showQuestion(3);
     const line = within(third).getByRole('textbox', { name: 'Your answer' });
     expect(line).toHaveValue('112');
     expect(line).toBeEnabled();
@@ -468,6 +476,7 @@ describe('a sheet that saves answers as they are chosen', () => {
     renderAt(`/a/${attempt.id}`);
     const { third } = await rows();
     // Still typing at 0:00: the pause would end after the deadline.
+    await showQuestion(3);
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '11');
     await new Promise((resolve) => setTimeout(resolve, 600));
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '2');
@@ -491,7 +500,7 @@ describe('the result, as far as the server shows it', () => {
       ...overrides,
     });
 
-  it('shows the score and the stamp, but not which answers were right (score_only)', async () => {
+  it('shows the score and the verdict, but not which answers were right (score_only)', async () => {
     const done = handedIn({
       feedback: 'on_hand_in',
       marks: 'score_only',
@@ -503,16 +512,15 @@ describe('the result, as far as the server shows it', () => {
     mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
     renderAt(`/a/${done.id}`);
     expect(await screen.findByLabelText('Score 1 of 3')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Not passed' })).toHaveClass('stamp');
+    expect(screen.getByRole('heading', { name: 'Not passed' })).toBeInTheDocument();
     expect(screen.getByText('You answered 2 of 3 questions, 1 left blank.')).toBeInTheDocument();
     expect(screen.getByText('The organizer does not show which answers were correct.')).toBeInTheDocument();
-    const { first, second } = await rows();
-    expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeChecked();
-    expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeDisabled();
-    expect(screen.queryByRole('img', { name: /Correct|Wrong|No answer/ })).not.toBeInTheDocument();
-    // A blank is said in print, not crossed out in red pen.
-    expect(within(second).getByText('No answer')).toBeInTheDocument();
-    expect(within(second).queryByText('blank')).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Questions' });
+    const [first, second] = within(list).getAllByRole('listitem') as HTMLElement[];
+    expect(first).toHaveTextContent('CO₂');
+    expect(first).not.toHaveTextContent('Water');
+    expect(screen.queryByRole('img', { name: /correct|No answer/i })).not.toBeInTheDocument();
+    expect(second).toHaveTextContent('No answer');
     expect(screen.getByRole('link', { name: 'Start again' })).toBeInTheDocument();
   });
 
@@ -527,12 +535,11 @@ describe('the result, as far as the server shows it', () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Score/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Print this result' })).not.toBeInTheDocument();
-    const { first, third } = await rows();
-    expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeChecked();
-    expect(within(third).getByRole('textbox', { name: 'Your answer' })).toHaveValue('112');
-    expect(
-      within(screen.getByRole('list', { name: 'Questions' })).queryByRole('img'),
-    ).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Questions' });
+    const [first, , third] = within(list).getAllByRole('listitem') as HTMLElement[];
+    expect(first).toHaveTextContent('CO₂');
+    expect(third).toHaveTextContent('112');
+    expect(within(list).queryByRole('img')).not.toBeInTheDocument();
     expect(document.title).toBe('Handed in · Fire safety drill');
     // Kept a week on this device, so the person can come back for the marks.
     await waitFor(() => expect(stored()[0]).toMatchObject({ awaitingMarks: true }));
@@ -585,7 +592,7 @@ describe('coming back for marks that appear after the quiz closes', () => {
         json(200, closed ? { ...done, marks: 'shown', score: 2, endedBy: 'handed_in' } : done),
     });
     const router = renderAt('/q/AB3X9K');
-    expect(await screen.findByText('Handed in · marks after the quiz closes')).toBeInTheDocument();
+    expect(await screen.findByText('Handed in, marks after the quiz closes')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See my sheet' })).toHaveAttribute('href', `/a/${done.id}`);
     await waitFor(() => expect(stored()[0]).toMatchObject({ awaitingMarks: true }));
 
@@ -607,7 +614,7 @@ describe('coming back for marks that appear after the quiz closes', () => {
       [`GET /api/public/attempts/${done.id}`]: () => json(200, done),
     });
     renderAt('/q/AB3X9K');
-    await screen.findByText('Handed in · marks after the quiz closes');
+    await screen.findByText('Handed in, marks after the quiz closes');
     await userEvent.click(screen.getByRole('button', { name: 'Not you? Forget this sheet' }));
     await userEvent.click(screen.getByRole('button', { name: 'Forget the sheet' }));
     expect(window.localStorage.getItem('zduno.attempts')).toBe('[]');
@@ -628,11 +635,13 @@ describe('an older server', () => {
         json(200, { ...attempt, feedback: 'weekly', marks: 'partly' }),
     });
     renderAt(`/a/${attempt.id}`);
-    const { first } = await rows();
+    // The first question has an answer, so the sheet goes on at the second one.
+    await screen.findByRole('heading', { name: /nothing be left/ });
+    await showQuestion(1);
+    const first = rowOf(/electrical fire/);
     expect(screen.queryByRole('button', { name: 'Mark answer' })).not.toBeInTheDocument();
     expect(within(first).getByRole('radio', { name: 'CO₂' })).toBeChecked();
-    // Neither a tick on the bubble nor points in the margin.
-    expect(first.querySelector('.pen-on-bubble, .score-box .pen')).toBeNull();
+    expect(first.querySelector('[data-mark]')).toBeNull();
   });
 
   it('marks at once when the sheet comes without feedback or marks', async () => {

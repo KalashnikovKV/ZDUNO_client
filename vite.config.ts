@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * Preloads the Latin face of IBM Plex Sans: the browser otherwise finds it only after the CSS
+ * Preloads the Latin face of Rubik: the browser otherwise finds it only after the CSS
  * arrives, and the first screen is drawn in a fallback font. The file name carries a hash, so it
  * is looked up in the bundle. A <link>, not a script or style: the strict CSP allows it.
  */
@@ -14,7 +14,7 @@ function preloadLatinFont(): Plugin {
     apply: 'build',
     transformIndexHtml(_html, context) {
       const font = Object.keys(context.bundle ?? {}).find((file) =>
-        /ibm-plex-sans-latin-wdth-normal-[\w-]+\.woff2$/.test(file),
+        /rubik-latin-wght-normal-[\w-]+\.woff2$/.test(file),
       );
       if (!font) return [];
       return [

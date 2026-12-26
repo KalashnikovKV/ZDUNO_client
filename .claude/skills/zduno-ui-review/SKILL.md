@@ -1,6 +1,6 @@
 ---
 name: zduno-ui-review
-description: Check a visible change in a ZDUNO front-end (participant app or organizer panel) in a real browser against the answer-sheet design system in DESIGN.md — screenshots at phone and desktop width, design rules, accessibility, the CSP, and that shared files are still identical in both front-ends. Use after changing anything under src/pages, src/components, src/ui or src/styles, and before calling UI work finished.
+description: Check a visible change in a ZDUNO front-end (participant app or organizer panel) in a real browser against the design system in DESIGN.md — screenshots at phone and desktop width, design rules, accessibility, the CSP, and that shared files are still identical in both front-ends. Use after changing anything under src/pages, src/components, src/ui or src/styles, and before calling UI work finished.
 ---
 
 # ZDUNO UI review
@@ -33,26 +33,13 @@ Open the images and judge them. A green test run doesn't show what the screen lo
 
 ## 3. Design rules (from DESIGN.md)
 
-- [ ] **Three inks, each with one job:**
-  - form green (`--color-form*`) for what the system printed;
-  - graphite for what a person did and for main text and primary buttons;
-  - red pen (`--color-pen`) only for grading: ticks, crosses, the score, the last 30 seconds of the timer.
-
-  Red is never used for decoration or for ordinary links.
-- [ ] Shapes mean something:
-  - a circle is one answer;
-  - a rounded square (`data-shape='square'`) is several answers;
-  - `.char-box` is for code characters;
-  - `.timing-mark` shows open (tint) or answered (graphite).
-
-  Don't use them as decoration.
-- [ ] Type:
-  - IBM Plex Sans; condensed (`condensed` utility) for headings, labels and digits;
-  - normal width for body text;
-  - Nanum Pen Script (`.pen`) only for red-pen marks.
-
-  Use sentence case everywhere. No ALL-CAPS labels, no monospace "technical" labels, no "→" in buttons.
-- [ ] Components come from `src/styles/zduno.css` (`.sheet`, `.label`, `.table-head`, `.input`, `.btn-*`, `.bubble`, `.notice`, `.band-rows`). Don't add one-off colours, grey shadows or rounded cards.
+- [ ] **The filled bubble is the one motif.** It means "chosen", and in the editor "the correct answer". Dashed means nothing there yet, a cross means a wrong answer. Don't use it as decoration.
+- [ ] A circle is one answer; a rounded square (`data-shape='square'`) is several answers.
+- [ ] **The company colour is a ground, never a text colour.** `.stage` is a whole screen (participant, projector, sign-in), `.ground` a part of one. Check the screen in at least two company colours (`data-theme`).
+- [ ] Green and red (`correct`, `wrong`) only for the server's marks and for errors, always with a sign or words beside them.
+- [ ] A participant never sees the correct answer, only their own answer and the server's mark.
+- [ ] Type: Rubik only, sizes from the `--text-*` tokens. Sentence case. No ALL-CAPS labels, no monospace labels, no "·" chains, no "→" in buttons.
+- [ ] Components come from `src/styles/zduno.css` (`.label`, `.input`, `.btn-*`, `.bubble`, `.code`, `.notice`, `.card`) and, in the panel, `panel.css`. Don't add one-off colours, shadows or identical card grids.
 - [ ] Motion only in answer to an action, and nothing moves under `prefers-reduced-motion`.
 - [ ] On a phone nothing scrolls sideways. Grid wrappers around tables use `grid-cols-[minmax(0,1fr)]`.
 - [ ] UI copy is in English and says what happens ("Publish and get the code"). Errors say what to do next. Empty screens offer an action.
@@ -67,7 +54,7 @@ Open the images and judge them. A green test run doesn't show what the screen lo
 - [ ] `aria-label` sits only on elements with a role: on a `<p>` or `<div>` of code boxes add `role="img"`.
 - [ ] Two dialogs on one page don't share ids (`ConfirmDialog` uses `useId`).
 - [ ] If `axe-core` is at hand (it is not a dependency here), inject it with Playwright in a context with `bypassCSP: true` on the dev servers and expect zero violations on the screens you touched.
-- [ ] Text contrast is at least 4.5:1. Graphite and `--color-form-strong` pass everywhere. `--color-form` passes on the sheet (4.9:1) and on `.band-rows` stripes (4.5:1) but fails on the full tint `--color-form-tint` (4.3:1), so text on the tint is graphite or `--color-form-strong`.
+- [ ] `node docs/contrast.mjs` says "all pass" after any change of a colour token.
 
 ## 5. Security and build
 
@@ -79,16 +66,16 @@ Open the images and judge them. A green test run doesn't show what the screen lo
 These must be byte-identical in both front-ends:
 
 - `src/styles/zduno.css`;
-- `src/ui/{Logo,PenMark,CodeBoxes,Field}.tsx`;
+- `src/ui/{Logo,Mark,CodeBoxes,Field}.tsx`;
 - `src/lib/code.ts`;
-- `DESIGN.md`;
+- `DESIGN.md`, `docs/contrast.mjs`;
 - `nginx/security-headers.conf`;
 - `eslint.config.js`;
 - this skill.
 
 ```bash
-for f in src/styles/zduno.css src/ui/Logo.tsx src/ui/PenMark.tsx src/ui/CodeBoxes.tsx src/ui/Field.tsx \
-         src/lib/code.ts DESIGN.md nginx/security-headers.conf eslint.config.js .claude/skills/zduno-ui-review/SKILL.md; do
+for f in src/styles/zduno.css src/ui/Logo.tsx src/ui/Mark.tsx src/ui/CodeBoxes.tsx src/ui/Field.tsx \
+         src/lib/code.ts DESIGN.md docs/contrast.mjs nginx/security-headers.conf eslint.config.js .claude/skills/zduno-ui-review/SKILL.md; do
   diff -q "../ZDUNO_client/$f" "../ZDUNO_server_client/$f" || echo "differs: $f"
 done
 ```

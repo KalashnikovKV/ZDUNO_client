@@ -11,26 +11,34 @@ interface CodeBoxesProps {
 }
 
 /**
- * Six character boxes of a printed form. One real input lies over the boxes, so typing, pasting,
- * autofill and screen readers behave like any text field. The row takes the full width of its
- * column, so its edges line up with the field and button below it.
+ * Six bubbles that fill in as the code is typed. One real input lies over them, so typing,
+ * pasting, autofill and screen readers behave like any text field.
  */
 export function CodeBoxes({ id, value, onChange, invalid, describedBy, autoFocus }: CodeBoxesProps) {
   const [focused, setFocused] = useState(false);
+  // The bubble the next character goes to; the last one once the code is complete.
   const active = Math.min(value.length, CODE_LENGTH - 1);
   return (
-    <div className="relative flex w-full gap-1.5 rounded-[4px] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-form sm:gap-2">
-      {Array.from({ length: CODE_LENGTH }, (_, index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          className={`char-box h-14 w-auto min-w-0 flex-1 ${
-            focused && index === active ? 'border-2 border-graphite' : ''
-          } ${invalid ? 'border-pen' : ''}`}
-        >
-          {value[index] ?? (focused && index === active ? <span className="code-caret" /> : '')}
-        </span>
-      ))}
+    <div className="relative">
+      <div className="code" aria-hidden="true">
+        {Array.from({ length: CODE_LENGTH }, (_, index) => {
+          const filled = index < value.length;
+          return (
+            <span
+              key={index}
+              data-filled={filled || undefined}
+              data-active={(focused && index === active) || undefined}
+              data-invalid={(invalid && !filled) || undefined}
+            >
+              {filled ? (
+                <span>{value[index]}</span>
+              ) : focused && index === value.length ? (
+                <span className="code-caret" />
+              ) : null}
+            </span>
+          );
+        })}
+      </div>
       <input
         id={id}
         value={value}
@@ -47,8 +55,34 @@ export function CodeBoxes({ id, value, onChange, invalid, describedBy, autoFocus
         spellCheck={false}
         enterKeyHint="go"
         autoFocus={autoFocus}
-        className="absolute inset-0 h-full w-full cursor-text bg-transparent text-transparent caret-transparent opacity-0"
+        className="absolute inset-0 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0"
       />
+    </div>
+  );
+}
+
+/** A code to read, not to type: on the live quiz and the presenter screen. */
+export function CodeBubbles({
+  code,
+  line,
+  className = '',
+}: {
+  code: string;
+  line?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      role="img"
+      aria-label={`Code ${code.split('').join(' ')}`}
+      data-line={line || undefined}
+      className={`code ${className}`}
+    >
+      {[...code].map((character, index) => (
+        <span key={index} data-filled aria-hidden="true">
+          <span>{character}</span>
+        </span>
+      ))}
     </div>
   );
 }

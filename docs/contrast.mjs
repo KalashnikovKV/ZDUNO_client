@@ -1,118 +1,135 @@
-// Contrast check of ZDUNO tokens (WCAG 2.x). Text >= 4.5 (light), ink >= 7 on the dark sheet, UI lines >= 3.
-const L = (h) => {
-  const c = [1, 3, 5]
-    .map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+// Contrast check of the ZDUNO tokens (WCAG 2.x), read from src/styles/zduno.css itself.
+// Text >= 4.5, ink on the company colour >= 7, edges of fields and bubbles >= 3.
+import { readFileSync } from 'node:fs';
+
+const css = readFileSync(new URL('../src/styles/zduno.css', import.meta.url), 'utf8').replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+);
+
+/** The --color-* declarations of the first block opened by `selector` at or after `from`. */
+function block(selector, from = 0) {
+  const start = css.indexOf(selector, from);
+  if (start < 0) throw new Error(`No block for ${selector}`);
+  const open = css.indexOf('{', start + selector.length - 1);
+  const body = css.slice(open + 1, css.indexOf('}', open));
+  const tokens = Object.fromEntries(
+    [...body.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]),
+  );
+  return { tokens, end: open };
+}
+
+const base = block('@theme static {').tokens;
+const rootDark = block('@variant dark {', css.indexOf('\n:root {')).tokens;
+const groundAt = css.indexOf('.ground,\n  .stage {');
+const ground = block('.stage {', groundAt).tokens;
+const stageDark = block('@variant dark {', groundAt).tokens;
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+function oklab(hex) {
+  const [r, g, b] = rgb(hex).map(toLinear);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7825017662 * m - 0.808675766 * s,
+  ];
+}
+function fromOklab([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const channels = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return `#${channels
+    .map((v) => Math.round(Math.min(1, Math.max(0, toGamma(v))) * 255))
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** Follows var() and color-mix(in oklab, …) down to a hex colour. */
+function resolve(value, tokens) {
+  if (/^#[\da-f]{6}$/i.test(value)) return value;
+  const variable = /^var\(--color-([\w-]+)\)$/.exec(value);
+  if (variable) return resolve(tokens[variable[1]], tokens);
+  const mix = /^color-mix\(in oklab, (.+?) (\d+)%, (.+)\)$/.exec(value);
+  if (!mix) throw new Error(`Cannot read the colour ${value}`);
+  const share = Number(mix[2]) / 100;
+  const [first, second] = [mix[1], mix[3]].map((part) => oklab(resolve(part, tokens)));
+  return fromOklab(first.map((v, i) => v * share + second[i] * (1 - share)));
+}
+
+const luminance = (hex) => {
+  const [r, g, b] = rgb(hex).map(toLinear);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const cr = (a, b) => {
-  const x = L(a),
-    y = L(b);
+const ratio = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-const hue = (h) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const mx = Math.max(r, g, b),
-    mn = Math.min(r, g, b),
-    d = mx - mn;
-  if (!d) return 0;
-  let H = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (H * 60 + 360) % 360;
-};
-const light = {
-  sheet: '#fbfcf9',
-  desk: '#e9ece6',
-  g: '#2b2e33',
-  gs: '#5b616a',
-  pen: '#d3201b',
-  pent: '#fbe6e4',
-};
-const dark = {
-  sheet: '#22211c',
-  desk: '#151410',
-  g: '#dcd8cc',
-  gs: '#aaa596',
-  pen: '#ff5a4a',
-  pent: '#3d201b',
-};
-// [form, strong, tint, line, desk?]
-const T = {
-  form: [
-    ['#2a7350', '#22603f', '#e2f0e6', '#9ccbaa', '#e9ece6'],
-    ['#74c79c', '#99dab6', '#243128', '#4a6b55'],
-  ],
-  ink: [
-    ['#2b5d9e', '#1f477a', '#e3ebf6', '#a6bfe2', '#e6e9ef'],
-    ['#8fb3ea', '#b0caf2', '#222a36', '#4a6189'],
-  ],
-  plum: [
-    ['#5f4290', '#4a3273', '#ebe6f4', '#bcaedb', '#e8e6ee'],
-    ['#b7a4ea', '#d0c4f3', '#2a2636', '#5d5487'],
-  ],
-  slate: [
-    ['#4a5a6e', '#364352', '#e5e9ee', '#b1bccb', '#e8eaec'],
-    ['#b0bccb', '#cad3de', '#2a2c2e', '#5d6670'],
-  ],
-  teal: [
-    ['#1d6f7a', '#15555e', '#dceff1', '#9ccbd1', '#e5ecec'],
-    ['#74c9d1', '#9adbe0', '#1f3133', '#456f73'],
-  ],
-};
-const f = (n) => n.toFixed(2);
-let bad = 0;
-const chk = (name, v, min) => {
-  const ok = v >= min;
-  if (!ok) bad++;
-  return `${name}=${f(v)}${ok ? '' : '!<' + min}`;
-};
-for (const [t, [l, d]] of Object.entries(T)) {
-  for (const [mode, m, v] of [
-    ['light', light, l],
-    ['dark', dark, d],
-  ]) {
-    const desk = v[4] || m.desk;
-    const ink = mode === 'dark' ? 7 : 4.5;
+
+/** [text or line, what it stands on, the least ratio] */
+const PAIRS = [
+  ['ink', 'page', 7],
+  ['ink', 'surface', 7],
+  ['ink', 'tint', 4.5],
+  ['ink-soft', 'page', 4.5],
+  ['ink-soft', 'surface', 4.5],
+  ['ink-soft', 'tint', 4.5],
+  ['correct', 'page', 4.5],
+  ['correct', 'surface', 4.5],
+  ['wrong', 'page', 4.5],
+  ['wrong', 'surface', 4.5],
+  ['ink', 'wrong-tint', 4.5],
+  ['wrong', 'wrong-tint', 4.5],
+  ['edge', 'page', 3],
+  ['edge', 'surface', 3],
+  ['on-mark', 'mark', 4.5],
+  ['mark', 'page', 3],
+  ['on-ground', 'ground', 7],
+];
+/** Only the plain page has rows and columns to look at first. */
+const HIGHLIGHT = [
+  ['ink', 'highlight', 4.5],
+  ['ink-soft', 'highlight', 4.5],
+  ['wrong', 'highlight', 3],
+];
+
+let failed = 0;
+for (const theme of ['form', 'ink', 'plum', 'slate', 'teal']) {
+  const light = { ...base, ...block(`[data-theme='${theme}'] {`).tokens };
+  const dark = { ...light, ...rootDark };
+  const places = [
+    ['page, light', light, [...PAIRS, ...HIGHLIGHT]],
+    ['page, dark', dark, [...PAIRS, ...HIGHLIGHT]],
+    ['ground', { ...light, ...ground }, PAIRS],
+    ['ground, dark', { ...dark, ...ground }, PAIRS],
+    ['stage, dark', { ...dark, ...ground, ...stageDark }, PAIRS],
+  ];
+  for (const [place, tokens, pairs] of places) {
+    const results = pairs.map(([front, back, least]) => {
+      const value = ratio(resolve(tokens[front], tokens), resolve(tokens[back], tokens));
+      if (value < least) failed += 1;
+      return { name: `${front}/${back}`, value, least };
+    });
+    const worst = results.reduce((a, b) => (a.value / a.least < b.value / b.least ? a : b));
     console.log(
-      t.padEnd(5),
-      mode.padEnd(5),
-      [
-        chk('form/sheet', cr(v[0], m.sheet), ink),
-        chk('form/tint', cr(v[0], v[2]), 4.5),
-        chk('form/desk', cr(v[0], desk), 4.5),
-        chk('strong/tint', cr(v[1], v[2]), 4.5),
-        chk('input-border(form)/sheet', cr(v[0], m.sheet), 3),
-        chk('gs/tint', cr(m.gs, v[2]), 4.5),
-      ].join(' '),
+      `${theme.padEnd(5)} ${place.padEnd(12)} closest: ${worst.name} ${worst.value.toFixed(2)} (at least ${worst.least})`,
     );
+    for (const bad of results.filter((r) => r.value < r.least))
+      console.log(`      FAIL ${bad.name} ${bad.value.toFixed(2)} < ${bad.least}`);
   }
-  console.log(
-    '      hue',
-    t,
-    Math.round(hue(l[0])),
-    '/',
-    Math.round(hue(d[0])),
-    'pen dist',
-    Math.round(Math.min(Math.abs(hue(l[0]) - hue(light.pen)), 360 - Math.abs(hue(l[0]) - hue(light.pen)))),
-  );
 }
-for (const [mode, m] of [
-  ['light', light],
-  ['dark', dark],
-])
-  console.log(
-    mode,
-    [
-      chk('g/sheet', cr(m.g, m.sheet), mode === 'dark' ? 7 : 4.5),
-      chk('g/desk', cr(m.g, m.desk), 4.5),
-      chk('gs/sheet', cr(m.gs, m.sheet), 4.5),
-      chk('gs/desk', cr(m.gs, m.desk), 4.5),
-      chk('pen/sheet', cr(m.pen, m.sheet), 4.5),
-      chk('g/pentint', cr(m.g, m.pent), 4.5),
-      chk('sheet/g(btn)', cr(m.sheet, m.g), 4.5),
-      chk('sheet/desk(edge)', cr(m.sheet, m.desk), 1),
-    ].join(' '),
-    'pen hue',
-    Math.round(hue(m.pen)),
-  );
-console.log(bad ? `${bad} FAIL` : 'all pass');
-process.exitCode = bad ? 1 : 0;
+const white = [base['correct-fill'], base['wrong-fill']].map((fill) => ratio('#ffffff', fill));
+if (white.some((value) => value < 4.5)) failed += 1;
+console.log(`white on the correct and wrong fills: ${white.map((v) => v.toFixed(2)).join(', ')}`);
+console.log(failed ? `${failed} FAIL` : 'all pass');
+process.exitCode = failed ? 1 : 0;

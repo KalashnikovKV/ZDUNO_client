@@ -17,15 +17,17 @@ import {
   useGetAttemptQuery,
   type Attempt,
 } from '../api/quizApi';
+import { AnswerList } from '../components/AnswerList';
 import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
 import { QuestionRow } from '../components/QuestionRow';
 import { ResultBlock } from '../components/ResultBlock';
 import { SavedQuestionRow } from '../components/SavedQuestionRow';
+import { Steps } from '../components/Steps';
 import { Timer } from '../components/Timer';
 import { findAttempt, forgetAttempt, markFinished } from '../lib/attempts';
 import { AnswerSaver, type Failure, type SaveTrouble } from '../lib/autosave';
 import { useOnline } from '../lib/online';
-import { questionFormId } from '../lib/sheet';
+import { questionFormId, questionTitleId } from '../lib/sheet';
 import { useTheme } from '../lib/theme';
 import { tabTimeLeft, useSecondsLeft } from '../lib/time';
 import { useDocumentTitle } from '../lib/title';
@@ -108,7 +110,7 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
         action={
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-big"
             disabled={isFetching}
             onClick={() => void refetch()}
           >
@@ -162,8 +164,7 @@ function questionNumbers(numbers: number[]): string {
 
 function focusMarkButton(questionId: string) {
   const form = document.getElementById(questionFormId(questionId));
-  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus({ preventScroll: true });
+  form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
 }
 
 /**
@@ -176,14 +177,12 @@ function focusRefused(questionId: string) {
   const option = form?.querySelector<HTMLInputElement>('input:checked') ?? form?.querySelector('input');
   const target = line ?? (form?.querySelector('button[type="submit"]') ? undefined : option);
   if (!target) return focusMarkButton(questionId);
-  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  target.focus({ preventScroll: true });
+  target.focus();
 }
 
-const HOW_TO_MARK = {
-  instant: 'Fill the circle, or every square that fits, then press Mark answer. Marked answers are final.',
-  saved:
-    'Fill the circle, or every square that fits. Each answer is saved by itself, and you can change it until you hand in.',
+const HOW_IT_WORKS = {
+  instant: 'Marked answers are final.',
+  saved: 'Each answer is saved by itself, and you can change it until you hand in.',
 };
 
 const DONE_EARLY = {
@@ -240,6 +239,9 @@ function useAnswerSaver(attempt: Attempt) {
   return saver;
 }
 
+/** Where focus goes next: a question (shown first), or the hand-in button. */
+type Refocus = { questionId: string; on: 'title' | 'mark' | 'field' } | { handIn: true };
+
 function Sheet({
   attempt,
   reload,
@@ -260,7 +262,14 @@ function Sheet({
   const [trouble, setTrouble] = useState<DraftTrouble | null>(null);
   // Where focus goes after the hand-in stopped: the first refused question, or the hand-in button
   // to try again. A new object each time, so the same place takes focus again after a second stop.
-  const [refocus, setRefocus] = useState<{ questionId: string } | { handIn: true } | null>(null);
+  const [refocus, setRefocus] = useState<Refocus | null>(null);
+  // The question on screen. A sheet opened again goes on at the first question without an answer.
+  const [current, setCurrent] = useState(() =>
+    Math.max(
+      0,
+      attempt.questions.findIndex((question) => !question.answer),
+    ),
+  );
   const handInRef = useRef<HTMLButtonElement>(null);
   const handingIn = markingDrafts || finishing.isLoading;
   // An answer on its way to the server: at 0:00 the hand-in waits for it, or it would be lost.
@@ -281,7 +290,6 @@ function Sheet({
       ? `${hiddenMarks ? 'Handed in' : 'Your result'} · ${name}`
       : `${tabTimeLeft(secondsLeft)} left · ${name}`,
   );
-  const total = (Date.parse(attempt.deadlineAt) - Date.parse(attempt.startedAt)) / 1000;
   // Saved as you go, an answer counts as given once chosen; the server has it, or is getting it.
   const answered =
     saving && !attempt.finished
@@ -324,6 +332,12 @@ function Sheet({
   useEffect(() => {
     if (online && saving && !attempt.finished) void saver.retry();
   }, [online, saving, attempt.finished, saver]);
+
+  /** Shows a question and moves focus to it, so a screen reader reads what is on screen now. */
+  function goTo(questionId: string, on: 'title' | 'mark' | 'field' = 'title') {
+    setCurrent(attempt.questions.findIndex((question) => question.id === questionId));
+    setRefocus({ questionId, on });
+  }
 
   /**
    * Marks the chosen but unmarked answers, one at a time: a long sheet must not spend the sheet's
@@ -382,7 +396,8 @@ function Sheet({
       if (found) {
         setConfirming(false);
         setTrouble(found);
-        setRefocus(found.kind === 'refused' ? { questionId: found.questionIds[0]! } : { handIn: true });
+        if (found.kind === 'refused') goTo(found.questionIds[0]!, 'field');
+        else setRefocus({ handIn: true });
         return;
       }
     }
@@ -396,8 +411,10 @@ function Sheet({
 
   useEffect(() => {
     if (!refocus) return;
-    if ('questionId' in refocus) focusRefused(refocus.questionId);
-    else handInRef.current?.focus();
+    if ('handIn' in refocus) handInRef.current?.focus();
+    else if (refocus.on === 'mark') focusMarkButton(refocus.questionId);
+    else if (refocus.on === 'field') focusRefused(refocus.questionId);
+    else document.getElementById(questionTitleId(refocus.questionId))?.focus();
   }, [refocus]);
 
   const numberOf = (questionId: string) => attempt.questions.findIndex((q) => q.id === questionId) + 1;
@@ -406,7 +423,21 @@ function Sheet({
     const first = unmarked[0];
     if (!first) return;
     setConfirming(false);
-    focusMarkButton(first.id);
+    goTo(first.id, 'mark');
+  }
+
+  const isDone = (question: Attempt['questions'][number]) =>
+    saving ? saver.chosen(question.id).length > 0 : question.answer !== null;
+
+  // The button under a question goes on: marked as you go, to the next question without a mark
+  // (from the start again after the last one); saved as you go, simply to the next one.
+  function nextFrom(index: number) {
+    const later = attempt.questions.slice(index + 1);
+    const following = saving
+      ? later[0]
+      : (later.find((question) => !isDone(question)) ??
+        attempt.questions.find((question) => !isDone(question)));
+    return following && (() => goTo(following.id));
   }
 
   // Time is up: hand the sheet in, as the server would. If that fails (offline, a server
@@ -439,7 +470,7 @@ function Sheet({
   const openOnArrival = useRef(!attempt.finished);
   useEffect(() => {
     if (!attempt.finished) return;
-    top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    top.current?.scrollIntoView({ block: 'start' });
     if (openOnArrival.current) {
       openOnArrival.current = false;
       document.getElementById('result-title')?.focus({ preventScroll: true });
@@ -449,29 +480,16 @@ function Sheet({
   const answersWord = saving ? 'unsaved answer' : 'chosen answer';
 
   return (
-    <main className="mx-auto max-w-[46rem] sm:px-6 sm:py-10">
-      <article
-        ref={top}
-        className="sheet min-h-dvh sm:min-h-0"
-        aria-label={`Answer sheet: ${attempt.quiz.title}`}
-      >
+    <main>
+      <article ref={top} className="screen" aria-label={`Answer sheet: ${attempt.quiz.title}`}>
         <h1 className="sr-only">
           {attempt.finished ? (hiddenMarks ? 'Your sheet' : 'Your result') : 'Answer sheet'}:{' '}
           {attempt.quiz.title}
         </h1>
-        <p className="sheet-serial caps-label px-5 py-1.5 sm:px-10">
-          <span>Form{attempt.quiz.code ? ` ${attempt.quiz.code}` : ''}</span>
-          <span>Sheet 1/1</span>
-        </p>
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b-2 border-rule bg-sheet px-5 py-3 sm:px-10 [@media(max-height:500px)]:static">
-          <div className="flex min-w-0 items-baseline gap-3">
-            <Logo className="text-[1.625rem]" />
-            <span className="condensed line-clamp-2 min-w-0 break-words text-graphite-soft">
-              {attempt.quiz.companyName}
-            </span>
-          </div>
+        <header className="screen-head">
+          <Logo className="text-2xl" />
           {attempt.finished ? (
-            <span className="condensed text-lg font-semibold text-form">
+            <span className="font-medium">
               {attempt.endedBy === 'time_up'
                 ? 'Time is up'
                 : attempt.endedBy === 'closed'
@@ -479,44 +497,12 @@ function Sheet({
                   : 'Handed in'}
             </span>
           ) : (
-            <div className="flex flex-none flex-col items-end gap-0.5">
-              <span className="caps-label" aria-hidden="true">
-                Time left
-              </span>
-              <Timer secondsLeft={secondsLeft} totalSeconds={total} />
-            </div>
+            <Timer secondsLeft={secondsLeft} />
           )}
         </header>
 
-        <dl className="grid grid-cols-2 gap-px border-b border-form-line bg-form-line sm:grid-cols-[1.3fr_1.6fr_1fr]">
-          <div className="min-w-0 bg-sheet px-5 py-3 sm:px-10">
-            <dt className="caps-label">Name</dt>
-            <dd className="line-clamp-2 text-lg break-words">{attempt.participantName}</dd>
-            {attempt.participantId ? (
-              // The label and the ID on lines of their own: an ID like E-4711 must not break at its dash.
-              <dd className="mt-1 text-sm">
-                <span className="block text-graphite-soft">
-                  {attempt.quiz.participantIdLabel ?? 'ID'}
-                  <span className="sr-only">:</span>
-                </span>
-                <span className="block break-words">{attempt.participantId}</span>
-              </dd>
-            ) : null}
-          </div>
-          <div className="order-last col-span-2 bg-sheet px-5 py-3 sm:order-none sm:col-span-1 sm:px-6">
-            <dt className="caps-label">Quiz</dt>
-            <dd className="text-lg leading-snug">{attempt.quiz.title}</dd>
-          </div>
-          <div className="bg-sheet px-5 py-3 sm:px-6">
-            <dt className="caps-label">{saving ? 'Answered' : 'Marked'}</dt>
-            <dd className="condensed tabular text-lg font-semibold">
-              {answered} of {attempt.questions.length}
-            </dd>
-          </div>
-        </dl>
-
         {online ? null : (
-          <p role="status" className="notice rounded-none px-5 py-2.5 text-sm sm:px-10">
+          <p role="status" className="notice mt-3">
             {saving
               ? 'You are offline. Saved answers are safe; your changes are saved when the connection is back. The timer keeps running.'
               : 'You are offline. Answers you already marked are safe; the rest can be marked when the connection is back. The timer keeps running.'}
@@ -524,60 +510,64 @@ function Sheet({
         )}
 
         {attempt.finished ? (
-          <ResultBlock attempt={attempt} />
+          <>
+            <ResultBlock attempt={attempt} />
+            <AnswerList attempt={attempt} />
+          </>
         ) : (
-          <div className="howto">
-            <span className="label">How to mark</span>
-            <span className="bubble bubble-sm" data-marked aria-hidden="true">
-              <span>A</span>
-            </span>
-            <span className="bubble bubble-sm" data-marked data-shape="square" aria-hidden="true">
-              <span>B</span>
-            </span>
-            <span className="text-sm">{saving ? HOW_TO_MARK.saved : HOW_TO_MARK.instant}</span>
-          </div>
+          <>
+            {attempt.questions.length > 1 ? (
+              <Steps
+                steps={attempt.questions.map((question) => ({
+                  id: question.id,
+                  state: isDone(question) ? 'done' : drafts.has(question.id) ? 'draft' : 'open',
+                }))}
+                current={current}
+                doneWord={saving ? 'answered' : 'marked'}
+                onGo={(index) => goTo(attempt.questions[index]!.id)}
+              />
+            ) : null}
+            <ol aria-label="Questions" className="flex flex-1 flex-col">
+              {attempt.questions.map((question, index) =>
+                saving ? (
+                  <SavedQuestionRow
+                    key={question.id}
+                    question={question}
+                    current={index === current}
+                    locked={timeUp}
+                    next={nextFrom(index)}
+                    saver={saver}
+                  />
+                ) : (
+                  <QuestionRow
+                    key={question.id}
+                    attemptId={attempt.id}
+                    question={question}
+                    current={index === current}
+                    // At 0:00 answers are refused; don't offer them while the hand-in is on its way.
+                    locked={timeUp}
+                    marksShown={attempt.marks === 'shown'}
+                    next={nextFrom(index)}
+                    onDraft={onDraft}
+                  />
+                ),
+              )}
+            </ol>
+          </>
         )}
 
-        <ol aria-label="Questions">
-          {attempt.questions.map((question, index) =>
-            saving ? (
-              <SavedQuestionRow
-                key={question.id}
-                number={index + 1}
-                question={question}
-                locked={attempt.finished || timeUp}
-                finished={attempt.finished}
-                penMarks={attempt.marks === 'shown'}
-                saver={saver}
-              />
-            ) : (
-              <QuestionRow
-                key={question.id}
-                attemptId={attempt.id}
-                number={index + 1}
-                question={question}
-                // At 0:00 answers are refused; don't offer them while the hand-in is on its way.
-                locked={attempt.finished || timeUp}
-                penMarks={attempt.marks === 'shown'}
-                onDraft={onDraft}
-              />
-            ),
-          )}
-        </ol>
-
-        <footer className="border-t-2 border-rule px-5 py-6 sm:px-10">
-          <p className="imprint mb-4">
-            ZDUNO answer sheet · {attempt.quiz.companyName} · Form {attempt.quiz.code ?? 'ZD-00'} ·{' '}
-            {attempt.questions.length} {attempt.questions.length === 1 ? 'question' : 'questions'}
-          </p>
+        <footer className="mt-3">
           {attempt.finished ? (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="mt-4 grid gap-3">
               {attempt.passed === false && attempt.quiz.code ? (
-                <Link to={`/q/${attempt.quiz.code}`} className="btn btn-primary">
+                <Link to={`/q/${attempt.quiz.code}`} className="btn btn-primary btn-big">
                   Start again
                 </Link>
               ) : null}
-              <Link to="/" className="btn btn-secondary">
+              <Link
+                to="/"
+                className={`btn btn-big ${attempt.passed === false && attempt.quiz.code ? 'btn-secondary' : 'btn-primary'}`}
+              >
                 Join another quiz
               </Link>
               <DeleteSheet
@@ -587,12 +577,12 @@ function Sheet({
                 maxScore={attempt.maxScore}
                 offerPrint={!hiddenMarks}
                 onDeleted={onDeleted}
-                className="sm:ml-auto"
+                className="justify-self-center"
               />
             </div>
           ) : confirming && blank > 0 ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="status" className="mr-auto">
+            <div className="notice grid gap-3">
+              <p role="status">
                 {unmarked.length > 0
                   ? `${
                       unmarked.length === 1
@@ -606,39 +596,47 @@ function Sheet({
                   : `${blank === 1 ? 'One question is' : `${blank} questions are`} still blank. Blank answers score 0.`}
               </p>
               {unmarked.length > 0 ? (
-                <button type="button" className="btn btn-secondary" onClick={showFirstUnmarked}>
+                <button
+                  type="button"
+                  className="btn btn-secondary whitespace-normal"
+                  onClick={showFirstUnmarked}
+                >
                   Show the first unmarked answer
                 </button>
               ) : null}
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(false)}>
-                Keep answering
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handIn()}
-                disabled={handingIn}
-              >
-                {handingIn ? 'Handing in…' : 'Hand in anyway'}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className="btn btn-primary flex-1"
+                  onClick={() => void handIn()}
+                  disabled={handingIn}
+                >
+                  {handingIn ? 'Handing in…' : 'Hand in anyway'}
+                </button>
+                <button type="button" className="btn btn-quiet flex-1" onClick={() => setConfirming(false)}>
+                  Keep answering
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-graphite-soft">{DONE_EARLY[attempt.feedback][blank ? 0 : 1]}</p>
+            <>
               <button
                 ref={handInRef}
                 type="button"
-                className="btn btn-primary"
+                className={`btn ${blank ? 'btn-quiet w-full' : 'btn-primary btn-big'}`}
                 onClick={() => (blank ? setConfirming(true) : void handIn())}
                 disabled={handingIn}
               >
                 {handingIn ? 'Handing in…' : 'Hand in the sheet'}
               </button>
-            </div>
+              <p className="mt-1 text-center text-small text-ink-soft">
+                {DONE_EARLY[attempt.feedback][blank ? 0 : 1]}
+              </p>
+            </>
           )}
           {trouble?.kind === 'refused' && !attempt.finished ? (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              <p role="alert" className="text-pen">
+            <div className="notice mt-3">
+              <p role="alert" className="font-medium text-wrong">
                 {questionNumbers(trouble.questionIds.map(numberOf))} could not be{' '}
                 {saving ? 'saved' : 'marked'}, so the sheet is not handed in yet. Change or clear{' '}
                 {trouble.questionIds.length === 1 ? 'that answer' : 'those answers'} as the question says,
@@ -646,14 +644,14 @@ function Sheet({
               </p>
               <button
                 type="button"
-                className="btn btn-quiet -mx-2"
-                onClick={() => focusRefused(trouble.questionIds[0]!)}
+                className="btn btn-quiet -mx-3"
+                onClick={() => goTo(trouble.questionIds[0]!, 'field')}
               >
                 Go to question {numberOf(trouble.questionIds[0]!)}
               </button>
             </div>
           ) : trouble?.kind === 'stopped' && !attempt.finished ? (
-            <p role="alert" className="mt-3 text-sm text-pen">
+            <p role="alert" className="notice mt-3 font-medium text-wrong">
               {trouble.message} The sheet is not handed in yet, and{' '}
               {trouble.waiting === 1
                 ? `your ${answersWord} is kept`
@@ -661,7 +659,7 @@ function Sheet({
               : press Hand in the sheet again{trouble.retry}.
             </p>
           ) : finishing.error && !attempt.finished ? (
-            <p role="alert" className="mt-3 text-sm text-pen">
+            <p role="alert" className="notice mt-3 font-medium text-wrong">
               {sheetErrorMessage(finishing.error)}
               {errorStatus(finishing.error) === 429 || lostConnection(finishing.error)
                 ? saving
@@ -671,6 +669,43 @@ function Sheet({
             </p>
           ) : null}
         </footer>
+
+        {/* Whose sheet this is, below the work: it matters on a shared phone, not on every question. */}
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
+          <div className="min-w-0">
+            <dt className="caption">Name</dt>
+            <dd className="line-clamp-2 break-words">{attempt.participantName}</dd>
+            {attempt.participantId ? (
+              // The label and the ID on lines of their own: an ID like E-4711 must not break at its dash.
+              <dd className="mt-1">
+                <span className="caption block">
+                  {attempt.quiz.participantIdLabel ?? 'ID'}
+                  <span className="sr-only">:</span>
+                </span>
+                <span className="block break-words">{attempt.participantId}</span>
+              </dd>
+            ) : null}
+          </div>
+          <div className="min-w-0">
+            <dt className="caption">{saving ? 'Answered' : 'Marked'}</dt>
+            <dd className="tabular">
+              {answered} of {attempt.questions.length}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="caption">Quiz</dt>
+            <dd className="break-words">{attempt.quiz.title}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="caption">Company</dt>
+            <dd className="line-clamp-2 break-words">{attempt.quiz.companyName}</dd>
+          </div>
+        </dl>
+        {attempt.finished ? null : (
+          <p className="mt-3 text-small text-ink-soft">
+            {saving ? HOW_IT_WORKS.saved : HOW_IT_WORKS.instant}
+          </p>
+        )}
       </article>
     </main>
   );

@@ -14,7 +14,7 @@ interface DescribedProps {
   'aria-invalid'?: boolean;
 }
 
-/** A printed label above an input, with an optional hint and an error in red pen colour. */
+/** A label above an input, with an optional hint, or what is wrong in its place. */
 export function Field({ id, label, hint, error, children, className = '' }: FieldProps) {
   // The control points at its hint or error, so a screen reader reads it on focus.
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
@@ -26,16 +26,16 @@ export function Field({ id, label, hint, error, children, className = '' }: Fiel
     : children;
   return (
     <div className={className}>
-      <label htmlFor={id} className="label mb-1.5">
+      <label htmlFor={id} className="label mb-2">
         {label}
       </label>
       {control}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-pen">
+        <p id={`${id}-error`} role="alert" className="mt-2 text-small font-medium text-wrong">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1.5 text-sm text-graphite-soft">
+        <p id={`${id}-hint`} className="mt-2 text-small text-ink-soft">
           {hint}
         </p>
       ) : null}
