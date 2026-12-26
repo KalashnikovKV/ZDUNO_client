@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Attempt } from '../src/api/quizApi';
 import { saveAttempt } from '../src/lib/attempts';
 import { API, apiError, json, mockApi } from './api-mock';
-import { COVER, renderAt, sheet } from './fixtures';
+import { COVER, renderAt, rowOf, sheet, showQuestion } from './fixtures';
 
 describe('joining', () => {
   it('opens the cover from a code typed with a dash', async () => {
@@ -30,7 +30,7 @@ describe('joining', () => {
 
   it('offers no forgetting when the device keeps no sheets', async () => {
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: 'Join a quiz' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Enter the quiz code' })).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Forget all sheets on this device' }),
     ).not.toBeInTheDocument();
@@ -348,9 +348,12 @@ describe('the answer sheet', () => {
     });
     renderAt(`/a/${attempt.id}`);
 
-    const second = (await screen.findByRole('heading', { name: /nothing be left/ })).closest('li')!;
-    const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+    await screen.findByRole('heading', { name: /electrical fire/ });
+    const second = rowOf(/nothing be left/);
+    const third = rowOf(/Emergency number/);
+    await showQuestion(2);
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await showQuestion(3);
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), '112');
 
     // Leaving the page would lose them: the browser asks first.
@@ -374,6 +377,7 @@ describe('the answer sheet', () => {
 
     // Clearing a choice takes it off the list.
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await showQuestion(3);
     await userEvent.clear(within(third).getByRole('textbox', { name: 'Your answer' }));
     const calm = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(calm);
@@ -631,7 +635,7 @@ describe('the answer sheet', () => {
     },
   );
 
-  it('puts focus on "blank" when marking fails after time ran out', async () => {
+  it('puts focus on "No answer" when marking fails after time ran out', async () => {
     const attempt = sheet({ deadlineAt: new Date(Date.now() + 1500).toISOString() });
     saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
     mockApi({
@@ -651,7 +655,7 @@ describe('the answer sheet', () => {
     await userEvent.click(within(first).getByRole('button', { name: 'Mark answer' }));
     await within(first).findByRole('alert', undefined, { timeout: 4000 });
     expect(within(first).queryByRole('button', { name: 'Mark answer' })).not.toBeInTheDocument();
-    expect(within(first).getByRole('img', { name: 'No answer' }).closest('[tabindex="-1"]')).toHaveFocus();
+    expect(within(first).getByText('No answer').closest('[tabindex="-1"]')).toHaveFocus();
   });
 });
 
@@ -718,7 +722,7 @@ describe('company colours', () => {
     await screen.findByRole('heading', { name: 'Fire safety drill' });
     expect(html).toHaveAttribute('data-theme', 'ink');
     await userEvent.click(screen.getByRole('link', { name: /^ZDUNO, ?join another quiz$/ }));
-    expect(await screen.findByRole('heading', { name: 'Join a quiz' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Enter the quiz code' })).toBeInTheDocument();
     expect(html).not.toHaveAttribute('data-theme');
   });
 
@@ -737,7 +741,7 @@ describe('company colours', () => {
     ['the default ink', { ...COVER, theme: 'form' }],
     ['an older server without a theme', { ...COVER, theme: undefined }],
     ['an ink this app does not know', { ...COVER, theme: 'gold' }],
-  ])('keeps the form green for %s', async (_case, cover) => {
+  ])('keeps the default yellow for %s', async (_case, cover) => {
     mockApi({ 'GET /api/public/quizzes/AB3X9K': () => json(200, cover) });
     renderAt('/q/AB3X9K');
     await screen.findByRole('heading', { name: 'Fire safety drill' });
@@ -764,6 +768,49 @@ describe('long names on a narrow phone', () => {
   });
 });
 
+describe('moving between questions', () => {
+  it('shows one question at a time and keeps a choice that is not marked yet', async () => {
+    const attempt = sheet();
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({
+      [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt),
+      [`POST /api/public/attempts/${attempt.id}/answers`]: () =>
+        json(200, { questionId: 'q1', correct: false, pointsAwarded: 0, score: 0 }),
+    });
+    renderAt(`/a/${attempt.id}`);
+    await screen.findByRole('heading', { name: /electrical fire/ });
+    expect(screen.queryByRole('heading', { name: /nothing be left/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Question 1, blank' })).toHaveAttribute('aria-current', 'step');
+
+    await showQuestion(2);
+    expect(screen.getByRole('heading', { name: /nothing be left/ })).toHaveFocus();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Fire doors' }));
+    await showQuestion(1);
+    expect(screen.getByRole('button', { name: 'Question 2, not marked yet' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Water' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark answer' }));
+    expect(await screen.findByRole('img', { name: 'Not correct, 0 points' })).toBeInTheDocument();
+    // The mark says the answer was wrong, not which one was right.
+    expect(screen.getByRole('radio', { name: 'CO₂' }).closest('label')).not.toHaveAttribute('data-mark');
+    expect(screen.getByRole('button', { name: 'Question 1, marked' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next question' }));
+    expect(screen.getByRole('checkbox', { name: 'Fire doors' })).toBeChecked();
+  });
+
+  it('goes on at the first question without an answer when the sheet is opened again', async () => {
+    const attempt = sheet({
+      questions: sheet().questions.map((q, i) =>
+        i === 0 ? { ...q, answer: { response: ['o2'], correct: true } } : q,
+      ),
+    });
+    saveAttempt({ attemptId: attempt.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${attempt.id}`]: () => json(200, attempt) });
+    renderAt(`/a/${attempt.id}`);
+    expect(await screen.findByRole('heading', { name: /nothing be left/ })).toBeInTheDocument();
+  });
+});
+
 describe('handing in chosen answers that were not marked', () => {
   const finished = (attempt: Attempt) =>
     json(200, {
@@ -780,10 +827,12 @@ describe('handing in chosen answers that were not marked', () => {
 
   async function chooseAll() {
     const first = (await screen.findByRole('heading', { name: /electrical fire/ })).closest('li')!;
-    const second = screen.getByRole('heading', { name: /nothing be left/ }).closest('li')!;
-    const third = screen.getByRole('heading', { name: /Emergency number/ }).closest('li')!;
+    const second = rowOf(/nothing be left/);
+    const third = rowOf(/Emergency number/);
     await userEvent.click(within(first).getByRole('radio', { name: 'CO₂' }));
+    await showQuestion(2);
     await userEvent.click(within(second).getByRole('checkbox', { name: 'Fire doors' }));
+    await showQuestion(3);
     await userEvent.type(within(third).getByRole('textbox', { name: 'Your answer' }), ' 112 ');
     return { first, second, third };
   }
@@ -818,7 +867,7 @@ describe('handing in chosen answers that were not marked', () => {
     expect(await screen.findByLabelText('Score 2 of 3')).toBeInTheDocument();
     // Each grade is read with its points.
     expect(screen.getAllByRole('img', { name: 'Correct, 1 point' })).toHaveLength(2);
-    expect(screen.getByRole('img', { name: 'Wrong, 0 points' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Not correct, 0 points' })).toBeInTheDocument();
     expect(order).toHaveLength(4);
     expect(order.slice(0, 3).sort()).toEqual(['answer q1 o2', 'answer q2 o2', 'answer q3 112']);
     expect(order[3]).toBe('finish');

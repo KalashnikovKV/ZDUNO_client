@@ -1,11 +1,25 @@
 import type { SheetQuestion } from '../api/quizApi';
 
-/** The id of a question's form on the answer sheet, for "Show the first unmarked answer" in the footer. */
+/** The ids of a question's form and heading, so the sheet can move focus to a question it shows. */
 export const questionFormId = (questionId: string) => `question-${questionId}`;
+export const questionTitleId = (questionId: string) => `question-${questionId}-title`;
+
+/** "1 point", "3 points". */
+export const points = (count: number) => `${count} ${count === 1 ? 'point' : 'points'}`;
 
 /**
  * The server's mark of an answer, only while the server shows marks on this sheet (`marks:
  * 'shown'`); null otherwise. The server sends no mark then anyway; this keeps it so.
  */
-export const markOf = (question: SheetQuestion, penMarks: boolean) =>
-  penMarks ? (question.answer?.correct ?? null) : null;
+export const markOf = (question: SheetQuestion, marksShown: boolean) =>
+  marksShown ? (question.answer?.correct ?? null) : null;
+
+/** What the person answered, in their own words: the chosen options, or the typed line. */
+export function ownAnswer(question: SheetQuestion): string {
+  const response = question.answer?.response ?? [];
+  if (question.type === 'text') return response[0] ?? '';
+  return question.options
+    .filter((option) => response.includes(option.id))
+    .map((option) => option.text)
+    .join(', ');
+}

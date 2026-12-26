@@ -122,7 +122,7 @@ describe('focus after navigation', () => {
         <RouterProvider router={router} />
       </Provider>,
     );
-    const first = screen.getByRole('heading', { level: 1, name: 'Join a quiz' });
+    const first = screen.getByRole('heading', { level: 1, name: 'Enter the quiz code' });
     expect(first).not.toHaveFocus();
     await act(() => router.navigate('/q/AB3X9K'));
     const heading = await screen.findByRole('heading', { level: 1, name: 'Fire safety drill' });

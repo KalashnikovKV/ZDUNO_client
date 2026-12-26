@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import type { Attempt, Feedback, Theme } from '../src/api/quizApi';
@@ -89,3 +90,11 @@ export function renderAt(path: string) {
   );
   return router;
 }
+
+/** The row of a question, on screen or not: every question stays mounted, one is shown. */
+export const rowOf = (prompt: RegExp) =>
+  screen.getByRole('heading', { name: prompt, hidden: true }).closest('li')!;
+
+/** Shows a question through its numbered bubble. */
+export const showQuestion = (number: number) =>
+  userEvent.click(screen.getByRole('button', { name: new RegExp(`^Question ${number}(,|$)`) }));

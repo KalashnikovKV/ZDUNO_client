@@ -1,36 +1,220 @@
-/*
- * The head of the participant's answer sheet laid out like a printed form: a service line with the
- * form number, small printed captions over the fields, and a ruled line for a typed answer.
- * Colours come from the tokens in zduno.css, so company themes and the dark mode apply as they are.
- */
+/* The participant's screens: one column on the company's ground, the main button at the bottom. */
 @layer components {
-  /* Captions of the sheet head sit on their own line in the form ink; the type is caps-label in zduno.css. */
-  .caps-label {
-    display: block;
-    color: var(--color-form);
+  .screen {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 34rem;
+    min-height: 100dvh;
+    margin-inline: auto;
+    padding: 1.5rem 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+    font-size: 1.0625rem;
+  }
+  /* On a wide screen the button follows the content instead of running to the bottom edge. */
+  @media (min-width: 48rem) {
+    .screen {
+      min-height: 0;
+      padding-block: 3rem 4rem;
+    }
   }
 
-  /* The form number and page in the top corner of the sheet. */
-  .sheet-serial {
+  .screen-head {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    border-bottom: 1px solid var(--color-form-line);
-    font-variant-numeric: tabular-nums;
+    min-height: 2.75rem;
   }
 
-  /* A typed answer is written on a ruled line, not in a box. */
-  .input.input-line {
-    border-width: 0 0 1.5px;
-    border-radius: 0;
-    background: transparent;
-    padding-inline: 0.125rem;
-    font-size: 1.125rem;
+  /* Takes the free height, so what follows sits at the bottom of a phone. */
+  .screen-gap {
+    flex: 1 1 auto;
+    min-height: 1.5rem;
   }
-  .input.input-line:focus-visible {
-    outline-offset: 4px;
+
+  /* The questions as numbered bubbles. A long quiz scrolls sideways instead of filling the phone. */
+  .steps {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0.75rem -0.3125rem 0;
   }
-  .input.input-line:disabled {
-    border-bottom-style: dashed;
+  .steps[data-long] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .step {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .step:focus-visible {
+    outline-offset: -2px;
+  }
+  .step > span {
+    display: grid;
+    place-items: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 50%;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .step[data-state='draft'] > span {
+    border-style: dashed;
+  }
+  .step[data-state='done'] > span {
+    border-color: var(--color-mark);
+    background: var(--color-mark);
+    color: var(--color-on-mark);
+  }
+  .step[aria-current] > span {
+    border: 2px solid var(--color-ink);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    outline: 2px solid var(--color-ink);
+  }
+
+  /*
+   * An answer: a pill with an empty bubble. Choosing it fills the bubble, and the bubble grows
+   * until it fills the pill. The server's mark then turns the whole pill green or red.
+   */
+  .option {
+    --fill: var(--color-mark);
+    --on-fill: var(--color-on-mark);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    min-height: 4.25rem;
+    overflow: hidden;
+    padding: 0.75rem 1.5rem 0.75rem 1.125rem;
+    border-radius: 2.125rem;
+    background: var(--color-surface);
+    font-weight: 500;
+    font-size: 1.25rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .option:has(:disabled) {
+    cursor: default;
+  }
+  .option:has(:focus-visible) {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  .option-bubble {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.125rem;
+    height: 2.125rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 50%;
+  }
+  .option-bubble[data-shape='square'] {
+    border-radius: 0.625rem;
+  }
+  .option-bubble::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    background: var(--fill);
+    transform: scale(0);
+    transition:
+      transform 380ms cubic-bezier(0.3, 0.8, 0.3, 1),
+      background-color 200ms;
+  }
+  .option[data-chosen] .option-bubble {
+    border-color: transparent;
+  }
+  .option[data-chosen] .option-bubble::before {
+    transform: scale(32);
+  }
+  .option-bubble > * {
+    position: relative;
+  }
+  .option-text {
+    position: relative;
+    min-width: 0;
+    transition: color 200ms;
+  }
+  .option[data-chosen] {
+    color: var(--on-fill);
+  }
+  .option[data-mark='tick'] {
+    --fill: var(--color-correct-fill);
+    --on-fill: #ffffff;
+  }
+  .option[data-mark='cross'] {
+    --fill: var(--color-wrong-fill);
+    --on-fill: #ffffff;
+  }
+  /* The dot that stays in the company colour while an answer is chosen but not marked. */
+  .option-dot {
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 50%;
+    background: var(--color-page);
+  }
+  [data-shape='square'] > .option-dot {
+    border-radius: 0.375rem;
+  }
+  @media (hover: hover) {
+    .option:not(:has(:disabled)):hover .option-bubble {
+      box-shadow: 0 0 0 4px var(--color-line);
+    }
+  }
+
+  /* A typed answer: the same pill, written into. */
+  .answer-line {
+    min-height: 4.75rem;
+    border-radius: 2.375rem;
+    padding-inline: 1.75rem;
+    font-weight: 500;
+    font-size: 1.5rem;
+  }
+  .answer-line:disabled {
+    background: var(--color-surface);
+    opacity: 1;
+  }
+  .answer-line[data-mark='tick'],
+  .answer-line[data-mark='cross'] {
+    border-color: transparent;
+    color: #ffffff;
+  }
+  .answer-line[data-mark='tick'] {
+    background: var(--color-correct-fill);
+  }
+  .answer-line[data-mark='cross'] {
+    background: var(--color-wrong-fill);
+  }
+
+  /* The last half minute. */
+  .timer[data-urgent] {
+    padding: 0.375rem 0.875rem;
+    border-radius: 1.5rem;
+    background: var(--color-wrong-fill);
+    color: #ffffff;
+  }
+
+  /* The facts of a quiz before the start. */
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.5rem;
+  }
+  .facts > [data-wide] {
+    grid-column: 1 / -1;
   }
 }

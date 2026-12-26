@@ -31,27 +31,23 @@ function done(overrides: Partial<Attempt> = {}): Attempt {
 
 // Vitest hands CSS imports back empty, so the style contract is read from disk.
 const css = readFileSync('src/styles/result.css', 'utf8');
-const edge = readFileSync('public/stamp-edge.svg', 'utf8');
-const csp = readFileSync('nginx/security-headers.conf', 'utf8');
 
-describe('the result stamp', () => {
-  it('stamps the server’s pass in red pen', () => {
+describe('the verdict against the pass mark', () => {
+  it('shows the server’s pass', () => {
     render(<ResultBlock attempt={done()} />);
-    const stamp = screen.getByRole('heading', { level: 2, name: 'Passed' });
-    expect(stamp).toHaveClass('stamp');
-    expect(stamp).toHaveAttribute('data-passed', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'Passed' })).toHaveAttribute('data-passed', 'true');
   });
 
-  it('stamps a fail in graphite and does not grade it itself', () => {
-    // Score and pass mark would pass here; the stamp still follows the server's verdict.
+  it('shows the server’s fail and does not grade it itself', () => {
+    // Score and pass mark would pass here; the screen still follows the server's verdict.
     render(<ResultBlock attempt={done({ score: 3, passed: false })} />);
-    const stamp = screen.getByRole('heading', { level: 2, name: 'Not passed' });
-    expect(stamp).toHaveAttribute('data-passed', 'false');
+    const verdict = screen.getByRole('heading', { level: 2, name: 'Not passed' });
+    expect(verdict).toHaveAttribute('data-passed', 'false');
   });
 
-  it('shows no stamp when the quiz has no pass mark', () => {
+  it('shows no verdict when the quiz has no pass mark', () => {
     render(<ResultBlock attempt={done({ passPercent: null, passed: null })} />);
-    expect(screen.getByRole('heading', { level: 2 })).not.toHaveClass('stamp');
+    expect(screen.getByRole('heading', { level: 2 })).not.toHaveAttribute('data-passed');
   });
 });
 
@@ -72,22 +68,9 @@ describe('the printed result', () => {
     expect(sheet).toHaveTextContent('24 December 2026');
   });
 
-  it('prints on A5 with 12 mm margins, exact colours and no buttons, and keeps motion optional', () => {
+  it('prints on A5 with 12 mm margins, exact colours and no buttons', () => {
     expect(css).toMatch(/size: A5;\s*margin: 12mm;/);
     expect(css).toContain('print-color-adjust: exact');
     expect(css).toMatch(/\.result-no-print\s*\{\s*display: none !important;/);
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.stamp\s*\{\s*animation: none;/);
-    expect(css).toMatch(/animation: stamp-thud (\d+)ms/);
-    expect(Number(/stamp-thud (\d+)ms/.exec(css)?.[1])).toBeLessThanOrEqual(220);
-  });
-
-  it('prints the stamp without its masked edge, which Chrome’s PDF output smears beside a tilted box', () => {
-    const print = css.slice(css.indexOf('@media print'));
-    expect(print).toMatch(/\.stamp\s*\{[^}]*-webkit-mask: none;\s*mask: none;/);
-  });
-
-  it('loads the stamp edge from its own origin, as the CSP allows', () => {
-    expect(edge).toMatch(/^<svg /);
-    expect(csp).toContain("img-src 'self'");
   });
 });

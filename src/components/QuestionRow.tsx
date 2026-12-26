@@ -12,12 +12,15 @@ import { Blank, Choices, QuestionFrame, TypedLine, Verdict } from './QuestionPar
 
 interface QuestionRowProps {
   attemptId: string;
-  number: number;
   question: SheetQuestion;
-  /** The sheet is handed in or time is up. */
+  /** This question is the one on screen. */
+  current: boolean;
+  /** Time is up: nothing can be marked any more. */
   locked: boolean;
-  /** The server shows marks on this sheet: a blank is crossed out in red pen. */
-  penMarks: boolean;
+  /** The server shows marks on this sheet. */
+  marksShown: boolean;
+  /** Goes on to the next question without a mark; undefined when every one is marked. */
+  next?: () => void;
   /**
    * Called when a choice is made or cleared but not yet marked (null), so the sheet can warn about
    * it and mark it on hand-in.
@@ -27,9 +30,17 @@ interface QuestionRowProps {
 
 /**
  * One question of a sheet with instant feedback: choose, press Mark answer, and the server's mark
- * is written in red pen at once. A marked answer is final.
+ * turns the answer green or red at once. A marked answer is final.
  */
-export function QuestionRow({ attemptId, number, question, locked, penMarks, onDraft }: QuestionRowProps) {
+export function QuestionRow({
+  attemptId,
+  question,
+  current,
+  locked,
+  marksShown,
+  next,
+  onDraft,
+}: QuestionRowProps) {
   const uid = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
@@ -59,7 +70,7 @@ export function QuestionRow({ attemptId, number, question, locked, penMarks, onD
     if (!pressed.current || busy || (!answered && !error)) return;
     pressed.current = false;
     // A refused typed answer is fixed in its line. Time ran out while marking: the button gave
-    // way to "blank", so focus lands there instead.
+    // way to "No answer", so focus lands there instead.
     (answered
       ? (verdictRef.current ?? blankRef.current)
       : lineError && !locked
@@ -69,8 +80,7 @@ export function QuestionRow({ attemptId, number, question, locked, penMarks, onD
   }, [answered, busy, error, lineError, locked]);
   const chosen = question.answer?.response ?? (question.type === 'text' ? [typed] : selected);
   const ready = question.type === 'text' ? typed.trim().length > 0 : selected.length > 0;
-  const promptId = `${uid}-prompt`;
-  const correct = markOf(question, penMarks);
+  const correct = markOf(question, marksShown);
 
   function toggle(optionId: string) {
     reset();
@@ -98,11 +108,39 @@ export function QuestionRow({ attemptId, number, question, locked, penMarks, onD
   return (
     <QuestionFrame
       question={question}
-      penMarks={penMarks}
-      number={number}
-      filled={answered}
-      promptId={promptId}
+      current={current}
       onSubmit={submit}
+      footer={
+        <>
+          {question.answer || locked || (error && !lineError) ? (
+            <div className="mb-4 grid gap-2">
+              {question.answer ? (
+                correct === null ? null : (
+                  <Verdict ref={verdictRef} correct={correct} worth={question.points} />
+                )
+              ) : locked ? (
+                <Blank ref={blankRef} />
+              ) : null}
+              {error && !lineError ? (
+                <p role="alert" className="font-medium text-wrong">
+                  {sheetErrorMessage(error)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {question.answer || locked ? (
+            next && !locked ? (
+              <button type="button" className="btn btn-primary btn-big" onClick={next}>
+                Next question
+              </button>
+            ) : null
+          ) : (
+            <button ref={markRef} type="submit" className="btn btn-primary btn-big" disabled={!ready || busy}>
+              {busy ? 'Marking…' : 'Mark answer'}
+            </button>
+          )}
+        </>
+      }
     >
       {question.type === 'text' ? (
         <TypedLine
@@ -110,6 +148,7 @@ export function QuestionRow({ attemptId, number, question, locked, penMarks, onD
           inputRef={lineRef}
           value={chosen[0] ?? ''}
           disabled={disabled}
+          mark={correct}
           error={lineError}
           onChange={(value) => {
             reset();
@@ -121,32 +160,13 @@ export function QuestionRow({ attemptId, number, question, locked, penMarks, onD
       ) : (
         <Choices
           question={question}
-          penMarks={penMarks}
+          mark={correct}
           name={`${uid}-choice`}
           chosen={chosen}
           disabled={disabled}
           onToggle={toggle}
         />
       )}
-
-      <div className="mt-4 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
-        {question.answer ? (
-          correct === null ? null : (
-            <Verdict ref={verdictRef} correct={correct} points={question.points} />
-          )
-        ) : locked ? (
-          <Blank ref={blankRef} pen={penMarks} />
-        ) : (
-          <button ref={markRef} type="submit" className="btn btn-primary" disabled={!ready || busy}>
-            {busy ? 'Marking…' : 'Mark answer'}
-          </button>
-        )}
-        {error && !lineError ? (
-          <p role="alert" className="text-sm text-pen">
-            {sheetErrorMessage(error)}
-          </p>
-        ) : null}
-      </div>
     </QuestionFrame>
   );
 }

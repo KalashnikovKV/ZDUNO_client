@@ -1,54 +1,60 @@
 /*
- * ZDUNO design system: the answer sheet. See DESIGN.md.
+ * ZDUNO design system: the filled bubble. See DESIGN.md.
  * Kept identical in ZDUNO_client and ZDUNO_server_client.
  */
 @import 'tailwindcss';
 
-@theme {
-  --color-sheet: #fbfcf9;
-  --color-desk: #e9ece6;
-  --color-form: #2a7350;
-  --color-form-strong: #22603f;
-  --color-form-tint: #e2f0e6;
-  --color-form-line: #9ccbaa;
-  --color-graphite: #2b2e33;
-  --color-graphite-deep: #1d1f23;
-  --color-graphite-soft: #5b616a;
-  --color-pen: #d3201b;
-  --color-pen-tint: #fbe6e4;
-  /* Printed rules (the 2 px line under a sheet header): graphite on paper, form ink under the lamp. */
-  --color-rule: var(--color-graphite);
+@theme static {
+  /* The company colour: a ground that carries dark ink, never a text colour. */
+  --color-ground: #ffc72c;
+  --color-on-ground: #1f2742;
 
-  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'Arial Narrow', system-ui, sans-serif;
-  --font-pen: 'Nanum Pen Script', 'Segoe Print', 'Bradley Hand', cursive;
+  /* The page, the surfaces lying on it, and the ink on both. */
+  --color-page: #ffffff;
+  --color-surface: #ffffff;
+  --color-ink: #1f2742;
+  --color-ink-soft: #59617a;
+  /* The edge of a field or an empty bubble: 3:1 or more against the surface. */
+  --color-edge: #7c849b;
+  --color-line: #dde0e8;
+  --color-tint: #eceef4;
+  /* The row, column or quiz to look at first. */
+  --color-highlight: #fff0c2;
 
-  /* The type scale of the form. Use these, not text-[…]. */
-  --text-caps: 0.6875rem;
-  --text-caps--line-height: 1.2;
-  --text-form-xs: 0.75rem;
-  --text-form-xs--line-height: 1.3;
-  --text-label: 0.875rem;
-  --text-label--line-height: 1.3;
-  --text-heading: 1.375rem;
+  /* What a person has filled in or presses: a bubble, a main button. */
+  --color-mark: #1f2742;
+  --color-on-mark: #ffffff;
+
+  /* The server's marks. As a fill they are the same in the light and in the dark, under white. */
+  --color-correct: #0b7a53;
+  --color-wrong: #b8291c;
+  --color-wrong-tint: #fbe9e6;
+  --color-correct-fill: #0b7a53;
+  --color-wrong-fill: #b8291c;
+
+  --font-sans: 'Rubik Variable', Rubik, system-ui, sans-serif;
+
+  /* The type scale. Use these, not text-[…]. */
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.4;
+  --text-label: 1rem;
+  --text-label--line-height: 1.35;
+  --text-heading: 1.5rem;
   --text-heading--line-height: 1.2;
-  --text-form-title: clamp(2rem, 1.3rem + 2vw, 3rem);
-  --text-form-title--line-height: 1.05;
-  --text-score: 3.75rem;
+  --text-title: clamp(2.125rem, 1.7rem + 1.6vw, 2.75rem);
+  --text-title--line-height: 1.08;
+  --text-score: 3.25rem;
   --text-score--line-height: 1;
 
-  --radius-field: 4px;
-  --radius-sheet: 2px;
-
-  /* The edge of a second sheet under the first: flat, no blur, on tokens so it shows in the dark. */
-  --shadow-sheet:
-    0 1px 0 var(--color-form-line), 3px 3px 0 -1px var(--color-sheet), 3px 3px 0 0 var(--color-form-line);
+  --radius-field: 1.5rem;
+  --radius-card: 1.5rem;
 }
 
 /*
  * Dark mode: one variant for both triggers, so the dark tokens are written once. It matches when
  * <html data-mode="dark">, or when the device asks for dark and <html data-mode> is not "light".
  * `dark:` utilities in markup follow the same rule. Screen only: paper is white, so a printed
- * result, poster or results table always comes out in the light inks.
+ * result, poster or results table always comes out in the light colours.
  */
 @custom-variant dark {
   @media screen and (prefers-color-scheme: dark) {
@@ -64,170 +70,134 @@
 }
 
 /*
- * Company themes: the form ink a company prints its sheets in. Only the form ink and the desk
- * change; graphite (what a person did) and the red pen (grading) never do. Every ink keeps at
- * least 4.5:1 against the sheet, its tint and the desk. Set on <html data-theme="…">; no
- * attribute = form green. Plum leans violet, well away from the red pen.
+ * Company colours. Only the ground and its pale highlight change; ink, green and red never do.
+ * The names are the values the API stores. Every ground keeps at least 7:1 under the ink. Set on
+ * <html data-theme="…">, or on one element (the swatches in Account); no attribute = yellow.
  */
-/* The default green again, for an element inside another ink (the colour swatches in Account). */
 [data-theme='form'] {
-  --color-form: #2a7350;
-  --color-form-strong: #22603f;
-  --color-form-tint: #e2f0e6;
-  --color-form-line: #9ccbaa;
-  --color-desk: #e9ece6;
+  --color-ground: #ffc72c;
+  --color-highlight: #fff0c2;
 }
 [data-theme='ink'] {
-  --color-form: #2b5d9e;
-  --color-form-strong: #1f477a;
-  --color-form-tint: #e3ebf6;
-  --color-form-line: #a6bfe2;
-  --color-desk: #e6e9ef;
+  --color-ground: #7cc8ff;
+  --color-highlight: #dcf0ff;
 }
 [data-theme='plum'] {
-  --color-form: #5f4290;
-  --color-form-strong: #4a3273;
-  --color-form-tint: #ebe6f4;
-  --color-form-line: #bcaedb;
-  --color-desk: #e8e6ee;
+  --color-ground: #c9b5ff;
+  --color-highlight: #eee7ff;
 }
 [data-theme='slate'] {
-  --color-form: #4a5a6e;
-  --color-form-strong: #364352;
-  --color-form-tint: #e5e9ee;
-  --color-form-line: #b1bccb;
-  --color-desk: #e8eaec;
+  --color-ground: #c3cddd;
+  --color-highlight: #e6ebf3;
 }
 [data-theme='teal'] {
-  --color-form: #1d6f7a;
-  --color-form-strong: #15555e;
-  --color-form-tint: #dceff1;
-  --color-form-line: #9ccbd1;
-  --color-desk: #e5ecec;
+  --color-ground: #6fddb0;
+  --color-highlight: #d5f6e7;
 }
 
 /*
- * Dark: the same sheet under a desk lamp, warm paper rather than a blue-grey screen. Graphite turns
- * to soft lead, the red pen gets brighter but stays red, and each company ink has a lighter twin.
- * Inks and graphite keep at least 7:1 against the dark sheet, the pen at least 5:1. The QR code
- * keeps its own light background: phone cameras do not read inverted codes.
+ * Dark: the ink becomes the page and the company colour becomes the light. Bubbles and main
+ * buttons fill with it. The QR code keeps its own light background: phone cameras do not read
+ * inverted codes.
  */
 :root {
   @variant dark {
-    --color-sheet: #22211c;
-    --color-desk: #151410;
-    --color-graphite: #dcd8cc;
-    --color-graphite-deep: #efece3;
-    --color-graphite-soft: #aaa596;
-    --color-pen: #ff5a4a;
-    --color-pen-tint: #3d201b;
-    --color-form: #74c79c;
-    --color-form-strong: #99dab6;
-    --color-form-tint: #243128;
-    --color-form-line: #4a6b55;
-    --color-rule: var(--color-form-strong);
+    --color-page: #141a2e;
+    --color-surface: #232b47;
+    --color-ink: #f1f3fa;
+    --color-ink-soft: #b3bad0;
+    --color-edge: #8790ad;
+    --color-line: #39425f;
+    --color-tint: #2d3655;
+    --color-highlight: color-mix(in oklab, var(--color-ground) 22%, #141a2e);
+    --color-mark: var(--color-ground);
+    --color-on-mark: var(--color-on-ground);
+    --color-correct: #5fd3a6;
+    --color-wrong: #ff9a8c;
+    --color-wrong-tint: #46242b;
     color-scheme: dark;
   }
 }
-/* The twins also apply to an element with its own data-theme: the swatches in Account. */
-[data-theme='form'] {
-  @variant dark {
-    --color-form: #74c79c;
-    --color-form-strong: #99dab6;
-    --color-form-tint: #243128;
-    --color-form-line: #4a6b55;
-  }
-}
-[data-theme='ink'] {
-  @variant dark {
-    --color-form: #8fb3ea;
-    --color-form-strong: #b0caf2;
-    --color-form-tint: #222a36;
-    --color-form-line: #4a6189;
-  }
-}
-[data-theme='plum'] {
-  @variant dark {
-    --color-form: #b7a4ea;
-    --color-form-strong: #d0c4f3;
-    --color-form-tint: #2a2636;
-    --color-form-line: #5d5487;
-  }
-}
-[data-theme='slate'] {
-  @variant dark {
-    --color-form: #b0bccb;
-    --color-form-strong: #cad3de;
-    --color-form-tint: #2a2c2e;
-    --color-form-line: #5d6670;
-  }
-}
-[data-theme='teal'] {
-  @variant dark {
-    --color-form: #74c9d1;
-    --color-form-strong: #9adbe0;
-    --color-form-tint: #1f3133;
-    --color-form-line: #456f73;
-  }
-}
 
-/* The narrow width of printed forms: headings, field labels, digits. */
-@utility condensed {
-  font-stretch: 82%;
-}
-
-/* Digits of an adding machine: equal widths and a slashed zero. */
+/* The heading tightness and equal-width digits used across the screens. */
 @utility tabular {
-  font-variant-numeric: tabular-nums slashed-zero;
-  font-feature-settings:
-    'tnum' 1,
-    'zero' 1;
-}
-
-/*
- * The small print of a form: "Form No.", "Sheet 1 of 1", the caption under a signature line.
- * Only for these service marks, never as a heading over every section.
- */
-@utility caps-label {
-  font-size: var(--text-caps);
-  line-height: var(--text-caps--line-height);
-  font-stretch: 75%;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 @layer base {
   html {
-    background: var(--color-desk);
-    color: var(--color-graphite);
+    background: var(--color-page);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
+  /*
+   * A part of the page on the company's ground: a band in the panel, the projector screen. The
+   * ink on it is dark in every mode, so the light tokens apply inside, a little darker where the
+   * ground eats contrast. A white surface inside (a field, a list) keeps working.
+   */
+  .ground,
+  .stage {
+    --color-page: var(--color-ground);
+    --color-surface: #ffffff;
+    --color-ink: var(--color-on-ground);
+    --color-ink-soft: #3b4363;
+    --color-edge: var(--color-on-ground);
+    --color-line: color-mix(in oklab, var(--color-on-ground) 22%, var(--color-ground));
+    --color-tint: color-mix(in oklab, #ffffff 45%, var(--color-ground));
+    --color-mark: var(--color-on-ground);
+    --color-on-mark: #ffffff;
+    --color-correct: #075338;
+    --color-wrong: #8a1a10;
+    --color-wrong-tint: #ffffff;
+    background: var(--color-page);
+    color: var(--color-ink);
+    color-scheme: light;
+  }
+  /*
+   * A whole screen for the participant: the company's ground in the light, a dark page with the
+   * company colour in the bubbles and buttons in the dark, so a phone at night does not glare.
+   */
+  .stage {
+    @variant dark {
+      --color-page: #141a2e;
+      --color-surface: #232b47;
+      --color-ink: #f1f3fa;
+      --color-ink-soft: #b3bad0;
+      --color-edge: #8790ad;
+      --color-line: #39425f;
+      --color-tint: #2d3655;
+      --color-mark: var(--color-ground);
+      --color-on-mark: var(--color-on-ground);
+      --color-correct: #5fd3a6;
+      --color-wrong: #ff9a8c;
+      --color-wrong-tint: #46242b;
+      color-scheme: dark;
+    }
+  }
+
   body {
     min-height: 100dvh;
-    line-height: 1.5;
+    line-height: 1.45;
   }
 
   h1,
   h2,
   h3 {
-    font-stretch: 82%;
-    font-weight: 650;
-    line-height: 1.15;
-    letter-spacing: -0.005em;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
-  /* The title of a form: as narrow as the logo, clearly above h2. */
   h1 {
-    font-stretch: 75%;
     font-weight: 700;
-    font-size: var(--text-form-title);
-    line-height: var(--text-form-title--line-height);
-    letter-spacing: -0.01em;
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    letter-spacing: -0.02em;
   }
 
   p {
@@ -235,16 +205,16 @@
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-form);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
   }
 
   /*
    * A heading or <main> that only receives focus from code (tabindex="-1", FocusOnNavigate or a
-   * page after publishing): circled in pencil for a keyboard user, no frame at all after a click.
+   * page after publishing): a dotted line for a keyboard user, no frame at all after a click.
    */
   [tabindex='-1']:focus-visible {
-    outline: 2px dashed var(--color-form-line);
+    outline: 2px dotted var(--color-edge);
     outline-offset: 6px;
   }
   [tabindex='-1']:focus:not(:focus-visible) {
@@ -252,82 +222,101 @@
   }
 
   ::selection {
-    background: var(--color-form-tint);
-    color: var(--color-graphite-deep);
+    background: var(--color-mark);
+    color: var(--color-on-mark);
   }
 }
 
 @layer components {
-  /* A sheet of paper on the desk, with the edge of the next sheet under it. The only shadow. */
-  .sheet {
-    background: var(--color-sheet);
-    border: 1px solid var(--color-form-line);
-    border-radius: var(--radius-sheet);
-    box-shadow: var(--shadow-sheet);
+  /* A surface with a hairline: a dialog, a block of settings, a list. No shadows. */
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
   }
 
-  /* Printed field label, in form ink. */
   .label {
     display: block;
-    color: var(--color-form);
-    font-stretch: 82%;
-    font-weight: 600;
+    font-weight: 500;
     font-size: var(--text-label);
     line-height: var(--text-label--line-height);
   }
 
-  /* Column headings of a ruled table, in form ink. */
+  /* The name of a fact in a <dl>, or a line of small print. */
+  .caption {
+    color: var(--color-ink-soft);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+
   .table-head > th {
     padding: 0.625rem 0.75rem;
-    color: var(--color-form);
-    font-stretch: 82%;
-    font-weight: 600;
-    font-size: var(--text-label);
+    color: var(--color-ink-soft);
+    font-weight: 500;
+    font-size: var(--text-small);
     text-align: inherit;
     vertical-align: bottom;
   }
 
-  /* The edge of a field is form ink itself: a field border needs 3:1 against the sheet. */
   .input {
     width: 100%;
-    background: var(--color-sheet);
-    border: 1.5px solid var(--color-form);
+    min-height: 3rem;
+    background: var(--color-surface);
+    border: 2px solid var(--color-edge);
     border-radius: var(--radius-field);
-    padding: 0.625rem 0.75rem;
-    color: var(--color-graphite-deep);
-    font-size: 1rem;
+    padding: 0.5rem 1.25rem;
+    color: var(--color-ink);
+    font-size: 1.0625rem;
     transition: border-color 120ms;
+  }
+  textarea.input {
+    padding-block: 0.75rem;
+  }
+  /* The arrow is drawn in the text colour: the browser's own sits too close to the round end. */
+  select.input {
+    appearance: none;
+    padding-right: 2.75rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--color-ink) 50%),
+      linear-gradient(-45deg, transparent 50%, var(--color-ink) 50%);
+    background-position:
+      right 1.5rem center,
+      right 1.125rem center;
+    background-size: 0.375rem 0.375rem;
+    background-repeat: no-repeat;
+  }
+  @media (forced-colors: active) {
+    select.input {
+      appearance: auto;
+      padding-right: 0.5rem;
+    }
   }
   /* Touch screens keep :hover after a tap; only a real pointer gets it. */
   @media (hover: hover) {
-    .input:hover {
-      border-color: var(--color-form-strong);
+    .input:hover:not(:disabled) {
+      border-color: var(--color-ink);
     }
   }
   .input:focus-visible {
-    outline-offset: 0;
-    border-color: var(--color-form-strong);
+    outline-offset: 1px;
+    border-color: var(--color-ink);
   }
   .input[aria-invalid='true'] {
-    border-color: var(--color-pen);
+    border-color: var(--color-wrong);
+  }
+  .input:disabled {
+    background: var(--color-tint);
   }
   .input::placeholder {
-    color: color-mix(in oklab, var(--color-graphite-soft) 70%, transparent);
+    color: var(--color-ink-soft);
   }
-
-  /* A write-in line of a form: only the rule underneath, no box. Use with .input. */
-  .input-line {
-    border-width: 0 0 1.5px;
-    border-radius: 0;
-    background: color-mix(in oklab, var(--color-form-tint) 40%, transparent);
-    padding-inline: 0.25rem;
-  }
-  .input-line:focus-visible {
-    border-bottom-color: var(--color-graphite);
-    outline-offset: 3px;
-  }
-  .input-line[aria-invalid='true'] {
-    border-bottom-color: var(--color-pen);
+  /* The one field a screen is about: a name, a typed answer. */
+  .input-big {
+    min-height: 3.75rem;
+    border-radius: 1.875rem;
+    padding-inline: 1.5rem;
+    font-weight: 500;
+    font-size: 1.1875rem;
   }
 
   .btn {
@@ -335,14 +324,14 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 1.125rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.375rem;
     border: 2px solid transparent;
-    border-radius: var(--radius-field);
-    font-stretch: 82%;
-    font-weight: 620;
+    border-radius: 1.875rem;
+    font-weight: 600;
     font-size: 1.0625rem;
-    line-height: 1.1;
+    line-height: 1.15;
+    text-align: center;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -356,298 +345,179 @@
   .btn:disabled,
   .btn[aria-disabled='true'] {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: 0.55;
   }
-  /* Not ready yet (nothing chosen): an empty printed box, not a grey slab. */
-  .btn-primary:disabled {
-    opacity: 1;
-    background: transparent;
-    border: 2px dashed var(--color-form-line);
-    color: var(--color-graphite-soft);
+  /* The one button a phone screen ends with. */
+  .btn-big {
+    min-height: 3.75rem;
+    width: 100%;
+    font-size: 1.1875rem;
+    white-space: normal;
   }
 
-  /* What a person does is graphite. */
   .btn-primary {
-    background: var(--color-graphite);
-    border-color: var(--color-graphite);
-    color: var(--color-sheet);
+    background: var(--color-mark);
+    border-color: var(--color-mark);
+    color: var(--color-on-mark);
   }
   @media (hover: hover) {
     .btn-primary:hover:not(:disabled) {
-      background: var(--color-graphite-deep);
-      border-color: var(--color-graphite-deep);
+      background: color-mix(in oklab, var(--color-mark) 88%, var(--color-on-mark));
     }
+  }
+  /* Not ready yet (nothing chosen): an empty bubble waiting to be filled. */
+  .btn-primary:disabled {
+    opacity: 1;
+    background: transparent;
+    border-color: var(--color-edge);
+    color: var(--color-ink-soft);
   }
 
-  /* What the system offers is form ink. */
   .btn-secondary {
     background: transparent;
-    border-color: var(--color-form);
-    color: var(--color-form-strong);
-  }
-  @media (hover: hover) {
-    .btn-secondary:hover:not(:disabled, [aria-disabled='true']) {
-      background: var(--color-form-tint);
-    }
+    border-color: var(--color-ink);
+    color: var(--color-ink);
   }
 
   .btn-quiet {
     background: transparent;
-    color: var(--color-form-strong);
-    padding-inline: 0.5rem;
-  }
-  @media (hover: hover) {
-    .btn-quiet:hover:not(:disabled) {
-      background: var(--color-form-tint);
-    }
-    /* Inside a printed box an underline marks the hover too; on a tinted plate the tint is
-     * invisible, so the sheet colour shows through instead. */
-    .notice .btn-quiet:hover:not(:disabled),
-    .bg-form-tint .btn-quiet:hover:not(:disabled) {
-      text-decoration-line: underline;
-      text-underline-offset: 3px;
-    }
-    .bg-form-tint .btn-quiet:hover:not(:disabled) {
-      background: var(--color-sheet);
-    }
+    color: var(--color-ink);
+    /* With the border exactly 0.75rem, so -ml-3 lines the text up with what stands above it. */
+    padding-inline: calc(0.75rem - 2px);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
   }
 
   .btn-danger {
     background: transparent;
-    border-color: var(--color-pen);
-    color: var(--color-pen);
+    border-color: var(--color-wrong);
+    color: var(--color-wrong);
   }
   @media (hover: hover) {
+    .btn-secondary:hover:not(:disabled, [aria-disabled='true']),
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--color-tint);
+    }
     .btn-danger:hover:not(:disabled) {
-      background: var(--color-pen-tint);
+      background: var(--color-wrong-tint);
     }
   }
 
-  /* An answer bubble. data-marked = filled in graphite. */
+  /* The answer bubble: an outline until it is filled. data-marked fills it from the centre. */
   .bubble {
     --bubble-size: 2rem;
     position: relative;
     display: inline-grid;
     place-items: center;
     flex: none;
+    overflow: hidden;
     width: var(--bubble-size);
     height: var(--bubble-size);
-    border: 1.5px solid var(--color-form);
+    border: 2px solid var(--color-ink);
     border-radius: 50%;
-    color: var(--color-form);
-    background: var(--color-sheet);
-    font-stretch: 82%;
     font-weight: 600;
-    font-size: calc(var(--bubble-size) * 0.42);
+    font-size: calc(var(--bubble-size) * 0.45);
     line-height: 1;
   }
   .bubble::after {
     content: '';
     position: absolute;
-    inset: 2px;
-    /* A hand-filled circle is never quite round. */
-    border-radius: 47% 53% 50% 48% / 52% 46% 54% 48%;
-    /* Matte pencil: hatching in graphite, no gloss and no spring. Works on both sheets. */
-    background: repeating-linear-gradient(
-      -32deg,
-      var(--color-graphite) 0 1.6px,
-      color-mix(in oklab, var(--color-graphite) 84%, var(--color-sheet)) 1.6px 2.4px
-    );
+    inset: -2px;
+    border-radius: inherit;
+    background: var(--color-mark);
     transform: scale(0);
-    transition: transform 140ms cubic-bezier(0.2, 0.7, 0.3, 1);
+    transition: transform 200ms cubic-bezier(0.3, 0.8, 0.3, 1);
   }
   .bubble[data-marked]::after {
     transform: scale(1);
   }
-  .bubble > span {
+  .bubble[data-marked] {
+    border-color: var(--color-mark);
+    /* Under the grown fill, so no light seam shows between it and the border. */
+    background: var(--color-mark);
+    transition: background-color 0s 160ms;
+  }
+  .bubble > * {
     position: relative;
     z-index: 1;
-    transition: color 160ms;
   }
-  .bubble[data-marked] > span {
-    color: var(--color-sheet);
+  .bubble[data-marked] > * {
+    color: var(--color-on-mark);
   }
-  .bubble[data-shape='square'],
-  .bubble[data-shape='square']::after {
-    border-radius: 5px;
-  }
-
-  /* Timing mark at the left edge of a question row: outline = open, filled = answered. */
-  .timing-mark {
-    display: block;
-    width: 0.625rem;
-    height: 1.5rem;
-    border: 1.5px solid var(--color-form-line);
-    border-radius: 1px;
-    background: var(--color-form-tint);
-    transition:
-      background-color 160ms,
-      border-color 160ms;
-  }
-  .timing-mark[data-filled] {
-    border-color: var(--color-graphite);
-    background: var(--color-graphite);
+  /* Several answers may be right: the bubble gets corners. */
+  .bubble[data-shape='square'] {
+    border-radius: 30%;
   }
 
-  /* Character boxes of a printed form. */
-  .char-box {
-    /* Border in form ink: 3:1 or more against the sheet in every theme. */
+  /* The quiz code: six bubbles, three to a row, filled as the characters are typed. */
+  .code {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .code[data-line] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .code > span {
+    container-type: inline-size;
     display: grid;
     place-items: center;
-    /* Six boxes, five gaps and the card padding must fit a 320 px phone: narrow screens shrink them. */
-    width: min(2.75rem, calc((100vw - 6.5rem) / 6));
-    height: 3.25rem;
-    border: 1.5px solid var(--color-form);
-    border-radius: var(--radius-field);
-    background: var(--color-sheet);
-    color: var(--color-graphite-deep);
-    font-stretch: 78%;
-    font-weight: 650;
-    font-size: min(1.75rem, calc((100vw - 6.5rem) / 9));
-  }
-
-  /* Red pen: only for grading. */
-  .pen {
-    font-family: var(--font-pen);
-    color: var(--color-pen);
+    aspect-ratio: 1;
+    border: 3px solid var(--color-ink);
+    border-radius: 50%;
+    font-weight: 600;
     line-height: 1;
   }
-
-  .band-rows > :nth-child(even) {
-    background: color-mix(in oklab, var(--color-form-tint) 55%, transparent);
+  .code > span > * {
+    font-size: 50cqw;
+  }
+  .code > [data-filled] {
+    border-color: var(--color-mark);
+    background: var(--color-mark);
+    color: var(--color-on-mark);
+  }
+  /* In the light the characters are cut out of the ink, down to the ground. */
+  .ground .code > [data-filled],
+  .stage .code > [data-filled] {
+    color: var(--color-page);
+  }
+  /* Where the next character goes: the field's visible focus. */
+  .code > [data-active] {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  .code > [data-active]:not([data-filled]) {
+    background: var(--color-surface);
+  }
+  .code > [data-invalid] {
+    border-color: var(--color-wrong);
   }
 
-  /* A printed box of the form: a thin outer rule and a fine inner one, text in graphite. */
+  /* A message that belongs to the page: an earlier sheet, a refusal, a warning. */
   .notice {
-    position: relative;
-    border: 1px solid var(--color-form);
-    outline: 1px solid var(--color-form-line);
-    outline-offset: -4px;
-    border-radius: var(--radius-sheet);
-    background: var(--color-sheet);
-    color: var(--color-graphite-deep);
-    padding: 0.875rem 1.125rem;
+    border-radius: 1.25rem;
+    background: var(--color-tint);
+    color: var(--color-ink);
+    padding: 0.875rem 1.25rem;
   }
-  /* An error stays graphite; the checker marks it with a red bracket in the margin. */
-  .notice[data-tone='error']::before {
-    content: '';
-    position: absolute;
-    inset-block: 0.3rem;
-    left: -0.6rem;
-    width: 0.4rem;
-    border: 2.5px solid var(--color-pen);
-    border-right: 0;
-    border-radius: 70% 0 0 70% / 14% 0 0 14%;
-    transform: rotate(-1.5deg);
+  .stage .notice,
+  .ground .notice {
+    background: var(--color-surface);
+  }
+  .notice[data-tone='error'] {
+    border: 2px solid var(--color-wrong);
+    background: var(--color-wrong-tint);
   }
 
-  /* A rubber stamp: red pen ink, set at an angle. data-tone="graphite" for a plain mark (NOT PASSED). */
-  .stamp {
-    display: inline-block;
-    padding: 0.15rem 0.6rem;
-    border: 2px solid currentColor;
-    border-radius: 3px;
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 35%, transparent);
-    color: var(--color-pen);
-    font-stretch: 75%;
-    font-weight: 700;
-    font-size: 0.8125rem;
-    line-height: 1.2;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    transform: rotate(-4deg);
-  }
-  .stamp[data-tone='graphite'] {
-    color: var(--color-graphite);
-  }
-  /* Set data-fresh only when the status has just changed (sheet handed in, quiz closed). */
-  .stamp[data-fresh] {
-    animation: stamp-hit 220ms cubic-bezier(0.3, 0, 0.2, 1);
-  }
-
-  /* Empty rows of a ruled list, shown above its empty-state line (aria-hidden). */
-  .blank-rows {
-    min-height: 8.25rem;
-    mask-image: linear-gradient(#000 40%, transparent);
-  }
-  .blank-rows > * {
-    display: block;
-    height: 2.75rem;
-    border-bottom: 1.5px dashed var(--color-form-line);
-  }
-
-  /* A signature line: the score or a name sits on it, a caps-label caption goes under it. */
-  .sign-line {
-    display: flex;
-    align-items: flex-end;
-    width: min(12rem, 100%);
-    min-height: 2.25rem;
-    padding-bottom: 0.125rem;
-    border-bottom: 1px solid var(--color-rule);
-  }
-
-  /* The tear-off line between a sheet and its stub. Works on <hr> or any block. */
-  .cut-line {
-    height: 0;
-    margin-block: 1.5rem;
-    border: 0;
-    border-top: 1.5px dashed var(--color-form-line);
-  }
-
-  /* Question numbers in a column: two digits, right-aligned ("07."). */
+  /* Question numbers in a column. */
   .q-num {
     display: inline-block;
     min-width: 2ch;
-    font-stretch: 75%;
     font-weight: 600;
     text-align: right;
-    font-variant-numeric: tabular-nums slashed-zero;
-    font-feature-settings:
-      'tnum' 1,
-      'zero' 1;
-  }
-}
-
-/*
- * Motion answers an action and plays once; every piece fits in 300 ms.
- * A pen stroke draws itself: path length is normalised with pathLength="1". A cross is two
- * strokes: 180 ms, then the second 120 ms from 150 ms, 270 ms in all.
- */
-@keyframes pen-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-.pen-stroke {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: pen-draw 180ms cubic-bezier(0.5, 0, 0.2, 1) both;
-}
-.pen-stroke + .pen-stroke {
-  animation-duration: 120ms;
-  animation-delay: 150ms;
-}
-/* Marks already on the sheet (lists, tallies): drawn, not drawing. */
-.pen-still .pen-stroke {
-  animation: none;
-  stroke-dashoffset: 0;
-}
-
-@keyframes stamp-hit {
-  0% {
-    transform: rotate(-4deg) scale(1.35);
-    opacity: 0;
-  }
-  60% {
-    transform: rotate(-4deg) scale(0.96);
-    opacity: 1;
-  }
-  100% {
-    transform: rotate(-4deg) scale(1);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -657,12 +527,12 @@
     opacity: 0;
   }
 }
-
 .code-caret {
   display: block;
-  width: 2px;
-  height: 1.5rem;
-  background: var(--color-graphite);
+  width: 3px;
+  height: 1em;
+  border-radius: 2px;
+  background: var(--color-ink);
   animation: caret-blink 1s steps(1) 6;
 }
 
@@ -675,12 +545,7 @@
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
   }
-  .pen-stroke,
-  .stamp[data-fresh],
   .code-caret {
     animation: none;
-  }
-  .pen-stroke {
-    stroke-dashoffset: 0;
   }
 }
