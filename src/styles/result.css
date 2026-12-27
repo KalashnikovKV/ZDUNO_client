@@ -1,0 +1,101 @@
+/* The result: a bubble per question, the score, and a print-out of it. */
+.score-bubbles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+/* More questions make smaller bubbles, so the score stays on the first screen. */
+.score-bubbles[data-many] {
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.5rem;
+}
+.score-bubbles > span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 3px solid var(--color-ink);
+  border-radius: 50%;
+}
+.score-bubbles[data-many] > span {
+  border-width: 2px;
+}
+.score-bubbles > [data-kind='tick'] {
+  border-color: var(--color-mark);
+  background: var(--color-mark);
+  color: var(--color-page);
+}
+.score-bubbles > [data-kind='blank'] {
+  border-style: dashed;
+}
+.score-bubbles svg {
+  width: 50%;
+  height: 50%;
+}
+
+/* The server's verdict against the pass mark: a filled pill for a pass, an outlined one otherwise. */
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem 0.5rem 1rem;
+  border: 3px solid var(--color-ink);
+  border-radius: 2rem;
+}
+.outcome[data-passed='true'] {
+  border-color: var(--color-correct-fill);
+  background: var(--color-correct-fill);
+  color: #ffffff;
+}
+
+.result-print-only {
+  display: none;
+}
+
+/* Printed, the result becomes one page: quiz, name, date, score and verdict. */
+@media print {
+  @page {
+    size: A5;
+    margin: 12mm;
+  }
+
+  html,
+  html.stage,
+  body {
+    background: #fff;
+  }
+
+  .screen:has(> .result-sheet) {
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .screen:has(> .result-sheet) > :not(.result-sheet),
+  .result-no-print {
+    display: none !important;
+  }
+
+  .result-sheet {
+    break-inside: avoid;
+  }
+
+  .result-print-only {
+    display: block;
+    width: 100%;
+  }
+
+  .score-bubbles {
+    grid-template-columns: repeat(auto-fill, 10mm);
+    gap: 2mm;
+  }
+  .score-bubbles > [data-kind='tick'] {
+    color: #fff;
+  }
+
+  .result-sheet,
+  .score-bubbles > span,
+  .outcome {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
