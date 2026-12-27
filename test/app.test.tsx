@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Attempt } from '../src/api/quizApi';
+import type { Attempt } from '../src/api/types';
 import { saveAttempt } from '../src/lib/attempts';
 import { API, apiError, json, mockApi } from './api-mock';
 import { COVER, renderAt, rowOf, sheet, showQuestion } from './fixtures';

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { canStartAgain, type Attempt } from '../api/quizApi';
+import type { Attempt } from '../api/types';
+import { canStartAgain } from '../lib/sheet';
 import { useAnswering } from '../lib/answering';
 import { useHandIn } from '../lib/handIn';
 import { useOnline } from '../lib/online';

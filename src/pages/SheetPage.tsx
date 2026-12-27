@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { errorStatus, sheetErrorMessage, useGetAttemptQuery } from '../api/quizApi';
+import { useGetAttemptQuery } from '../api/quizApi';
+import { errorStatus, sheetErrorMessage } from '../api/errors';
 import type { DeleteOutcome } from '../components/DeleteSheet';
 import { Sheet } from '../components/Sheet';
-import { findAttempt, forgetAttempt, markFinished } from '../lib/attempts';
+import { findAttempt } from '../lib/attempts';
+import { useAttemptRecord } from '../lib/earlierSheet';
 import { useTheme } from '../lib/theme';
 import { useDocumentTitle } from '../lib/title';
 import { MessageSheet } from './MessageSheet';
@@ -30,18 +32,7 @@ function SheetLoader({ attemptId }: { attemptId: string }) {
   useTheme(gone || deleted ? undefined : attempt?.quiz.theme);
   useDocumentTitle(deleted ? 'Sheet deleted · ZDUNO' : undefined);
 
-  // The server no longer has this sheet (removed by the organizer, or the quiz was deleted):
-  // stop offering it on the cover.
-  useEffect(() => {
-    if (gone) forgetAttempt(attemptId);
-  }, [gone, attemptId]);
-  // Handed in: a shared device keeps it for a short while only, or a week while the marks are
-  // hidden until the quiz closes.
-  const finished = Boolean(attempt?.finished);
-  const awaitingMarks = attempt?.marks === 'hidden';
-  useEffect(() => {
-    if (finished) markFinished(attemptId, awaitingMarks);
-  }, [finished, awaitingMarks, attemptId]);
+  useAttemptRecord(attemptId, attempt, gone);
 
   if (deleted === 'deleted') {
     return (

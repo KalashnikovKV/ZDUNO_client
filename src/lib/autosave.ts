@@ -65,6 +65,10 @@ function same(a: readonly string[], b: readonly string[]) {
   return [...a].sort().every((value, index) => value === sorted[index]);
 }
 
+/** Nothing to send: the server has this answer, or there is none on either side. */
+const inStep = (server: readonly string[]): SaveStatus =>
+  server.length ? { kind: 'saved' } : { kind: 'idle' };
+
 export class AnswerSaver {
   private readonly entries = new Map<string, Entry>();
   private readonly queue: string[] = [];
@@ -114,12 +118,12 @@ export class AnswerSaver {
       if (!entry) {
         this.entries.set(question.id, {
           server,
-          status: server.length ? { kind: 'saved' } : { kind: 'idle' },
+          status: inStep(server),
         });
         changed = true;
       } else if (entry.wanted === undefined && !same(entry.server, server)) {
         entry.server = server;
-        entry.status = server.length ? { kind: 'saved' } : { kind: 'idle' };
+        entry.status = inStep(server);
         changed = true;
       }
     }
@@ -188,7 +192,7 @@ export class AnswerSaver {
       // Back to what the server holds: nothing to send. A request of this question on its way is
       // followed by a check of the latest choice, which sends it back if the request changed it.
       if (this.sending !== questionId) {
-        entry.status = entry.server.length ? { kind: 'saved' } : { kind: 'idle' };
+        entry.status = inStep(entry.server);
       }
       this.notify();
       return;
@@ -324,7 +328,7 @@ export class AnswerSaver {
         if (entry.timer) continue; // Still typing: its timer queues it again.
         if (!AnswerSaver.unsaved(entry)) {
           if (entry.status.kind === 'saving') {
-            entry.status = entry.server.length ? { kind: 'saved' } : { kind: 'idle' };
+            entry.status = inStep(entry.server);
             this.notify();
           }
           continue;
@@ -372,8 +376,7 @@ export class AnswerSaver {
           if (!entry.timer) this.enqueue(questionId);
           entry.status = this.waitingStatus();
         } else {
-          entry.status =
-            entry.server.length || outcome.kind === 'saved' ? { kind: 'saved' } : { kind: 'idle' };
+          entry.status = outcome.kind === 'saved' ? { kind: 'saved' } : inStep(entry.server);
         }
         this.notify();
       }
@@ -384,8 +387,7 @@ export class AnswerSaver {
 
   /** A failed request whose question went back to what the server holds: nothing is missing there. */
   private settle(entry: Entry) {
-    if (!AnswerSaver.unsaved(entry))
-      entry.status = entry.server.length ? { kind: 'saved' } : { kind: 'idle' };
+    if (!AnswerSaver.unsaved(entry)) entry.status = inStep(entry.server);
   }
 
   /** A 429: nothing is sent for a while, then everything waiting goes on by itself. */

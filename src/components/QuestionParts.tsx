@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode, Ref } from 'react';
-import type { SheetQuestion } from '../api/quizApi';
+import type { SheetQuestion } from '../api/types';
 import { points, questionFormId, questionTitleId } from '../lib/sheet';
 import { Mark } from '../ui/Mark';
 

@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { errorMessage } from '../src/api/quizApi';
+import { errorMessage } from '../src/api/errors';
 import {
   AWAITING_MARKS_MAX_AGE_MS,
   findAttempt,

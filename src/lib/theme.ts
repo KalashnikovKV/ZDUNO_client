@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { Theme } from '../api/quizApi';
+import type { Theme } from '../api/types';
 
 const COMPANY_GROUNDS: readonly string[] = ['ink', 'plum', 'slate', 'teal'] satisfies Theme[];
 

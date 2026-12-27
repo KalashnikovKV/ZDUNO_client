@@ -1,6 +1,7 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { SheetQuestion } from '../api/quizApi';
+import type { SheetQuestion } from '../api/types';
 import { TYPING_PAUSE_MS, type AnswerSaver, type SaveStatus } from '../lib/autosave';
+import { toggleOption } from '../lib/sheet';
 import { Blank, Choices, QuestionFrame, TypedLine } from './QuestionParts';
 
 interface SavedQuestionRowProps {
@@ -33,16 +34,9 @@ export function SavedQuestionRow({ question, current, locked, next, saver }: Sav
   const refusal = status.kind === 'refused' ? status.message : undefined;
   const lineError = question.type === 'text' ? refusal : undefined;
 
-  function toggle(optionId: string) {
-    const picked = saver.chosen(question.id);
-    const next =
-      question.type === 'single'
-        ? [optionId]
-        : picked.includes(optionId)
-          ? picked.filter((id) => id !== optionId)
-          : [...picked, optionId];
-    saver.choose(question.id, next);
-  }
+  // From the saver, not from this render: two quick clicks must both count.
+  const toggle = (optionId: string) =>
+    saver.choose(question.id, toggleOption(question, saver.chosen(question.id), optionId));
 
   function clear() {
     saver.choose(question.id, []);

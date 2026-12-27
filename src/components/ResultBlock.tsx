@@ -1,4 +1,5 @@
-import { canStartAgain, type Attempt } from '../api/quizApi';
+import type { Attempt } from '../api/types';
+import { canStartAgain } from '../lib/sheet';
 import { verdictFor } from '../lib/grade';
 import { spoken } from '../lib/time';
 import { Mark } from '../ui/Mark';

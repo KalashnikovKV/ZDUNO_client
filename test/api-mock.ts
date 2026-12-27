@@ -27,6 +27,7 @@ export const API = {
   tooManyPerSheet: (seconds: number) => `Too many requests for this sheet. Wait ${seconds} s and try again.`,
   tooManyStarts: (seconds: number) =>
     `Too many people are starting this quiz right now. Wait ${seconds} s and try again.`,
+  quizFull: 'This quiz has all the answer sheets it can take. Ask the organizer for a new code.',
   tooManyBadTokens:
     'Too many requests from your network for sheets that are not on ZDUNO. Wait a minute and try again.',
   // Added with the contract of 2026-12-25 (marks later, participant ID). The ID refusals come as

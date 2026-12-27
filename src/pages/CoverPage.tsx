@@ -1,25 +1,14 @@
-import { skipToken } from '@reduxjs/toolkit/query';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  errorMessage,
-  errorStatus,
-  feedbackOf,
-  fieldError,
-  useGetAttemptQuery,
-  useGetQuizQuery,
-  useStartAttemptMutation,
-  type Attempt,
-  type EndedBy,
-  type Feedback,
-} from '../api/quizApi';
-import { DeleteSheet, type DeleteOutcome } from '../components/DeleteSheet';
-import { forgetAttempt, latestAttemptFor, markFinished, type SavedAttempt } from '../lib/attempts';
+import { Link, useParams } from 'react-router-dom';
+import { errorMessage, errorStatus } from '../api/errors';
+import { feedbackOf, useGetQuizQuery } from '../api/quizApi';
+import type { Feedback } from '../api/types';
+import { DeletedNote, EarlierSheet } from '../components/EarlierSheet';
+import { NAME_ID, StartForm } from '../components/StartForm';
 import { cleanCode } from '../lib/code';
+import { useEarlierSheet } from '../lib/earlierSheet';
 import { useTheme } from '../lib/theme';
-import { spoken, useSecondsLeft } from '../lib/time';
+import { spoken } from '../lib/time';
 import { useDocumentTitle } from '../lib/title';
-import { Field } from '../ui/Field';
 import { Logo } from '../ui/Logo';
 import { MessageSheet } from './MessageSheet';
 
@@ -38,7 +27,6 @@ export function CoverPage() {
 }
 
 function Cover({ code }: { code: string }) {
-  const navigate = useNavigate();
   const {
     data: quiz,
     error,
@@ -46,62 +34,9 @@ function Cover({ code }: { code: string }) {
     isFetching,
     refetch,
   } = useGetQuizQuery(code, { skip: code.length !== 6 });
-  const [start, started] = useStartAttemptMutation();
-  // A second Enter before the first answer arrives must not start a second sheet.
-  const starting = useRef(false);
-  const [name, setName] = useState('');
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [participantId, setParticipantId] = useState('');
-  const [idError, setIdError] = useState<string | null>(null);
-  const [previous, setPrevious] = useState(() => latestAttemptFor(code));
-  // The earlier sheet was deleted from here: say so where it was.
-  const [deleted, setDeleted] = useState<DeleteOutcome | null>(null);
-  const deletedRef = useRef<HTMLParagraphElement>(null);
-  // What became of the sheet this device started last: still open, handed in, or gone.
-  // Read afresh on every visit: a cached copy may say "open" for a sheet handed in since.
-  const { data: earlierData, error: earlierError } = useGetAttemptQuery(previous?.attemptId ?? skipToken, {
-    refetchOnMountOrArgChange: true,
-  });
-  // A skipped query keeps its last data: once the sheet is forgotten, it says nothing more here.
-  const earlier = previous ? earlierData : undefined;
-  const earlierGone = errorStatus(earlierError) === 404;
-  // The organizer removed it or deleted the quiz: stop offering it here.
-  useEffect(() => {
-    if (previous && earlierGone) forgetAttempt(previous.attemptId);
-  }, [previous, earlierGone]);
-  // Handed in: a shared device keeps it for a short while only, or a week while the server keeps
-  // its marks hidden until the quiz closes.
-  const earlierFinished = Boolean(earlier?.finished);
-  const earlierAwaitsMarks = earlier?.marks === 'hidden';
-  useEffect(() => {
-    if (previous && earlierFinished) markFinished(previous.attemptId, earlierAwaitsMarks);
-  }, [previous, earlierFinished, earlierAwaitsMarks]);
-  const unfinished = Boolean(earlier && !earlier.finished);
-  const secondsLeft = useSecondsLeft(earlier, unfinished);
-  // Time ran out on that sheet, though the server may not have closed it yet (grace period).
-  const stillOpen = unfinished && secondsLeft > 0;
-  const takenBefore = Boolean(earlier?.finished) || (unfinished && !stillOpen);
+  const earlier = useEarlierSheet(code);
   useTheme(quiz?.theme);
   useDocumentTitle(quiz ? `${quiz.title} · ZDUNO` : undefined);
-
-  // The server erased the earlier sheet (or no longer had it); quizApi already forgot its token.
-  function onEarlierDeleted(outcome: DeleteOutcome) {
-    setPrevious(undefined);
-    setDeleted(outcome);
-  }
-  useEffect(() => {
-    // The dialog and its button are gone: the note in their place takes focus and is read out.
-    if (deleted) deletedRef.current?.focus();
-  }, [deleted]);
-
-  // A shared device: the earlier sheet is someone else's. Drop its token from this device.
-  function forgetEarlier() {
-    if (!previous) return;
-    forgetAttempt(previous.attemptId);
-    setPrevious(undefined);
-    // The notice and its button are gone; the next step is the name.
-    document.getElementById('name')?.focus();
-  }
 
   if (code.length !== 6 || errorStatus(error) === 404 || errorStatus(error) === 400) {
     return (
@@ -116,8 +51,8 @@ function Cover({ code }: { code: string }) {
       <MessageSheet
         title="This quiz is closed"
         action={
-          previous && earlier?.finished ? (
-            <Link to={`/a/${previous.attemptId}`} className="btn btn-primary btn-big">
+          earlier.saved && earlier.attempt?.finished ? (
+            <Link to={`/a/${earlier.saved.attemptId}`} className="btn btn-primary btn-big">
               See my result
             </Link>
           ) : null
@@ -149,43 +84,6 @@ function Cover({ code }: { code: string }) {
   }
   if (isLoading || !quiz) return <MessageSheet title="Opening the quiz…" busy />;
 
-  // The organizer asks for an ID next to the name (an employee number, an e-mail): then it is required.
-  const idLabel = quiz.participantIdLabel ?? null;
-
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    const trimmedId = participantId.trim();
-    const missingName = !trimmed;
-    const missingId = idLabel !== null && !trimmedId;
-    if (missingName) setNameError('Enter your name so the organizer can find your result.');
-    if (missingId) setIdError('Fill this in. The organizer needs it to find your result.');
-    if (missingName || missingId) {
-      document.getElementById(missingName ? 'name' : 'participant-id')?.focus();
-      return;
-    }
-    if (starting.current) return;
-    starting.current = true;
-    try {
-      const result = await start(
-        idLabel === null ? { code, name: trimmed } : { code, name: trimmed, participantId: trimmedId },
-      );
-      if ('data' in result && result.data) void navigate(`/a/${result.data.attempt.id}`);
-      // The server refused the name or the ID itself (hidden characters, too long): its words go
-      // under the field, and the first refused field takes focus.
-      const refusedName = 'error' in result ? fieldError(result.error, 'name') : undefined;
-      const refusedId = 'error' in result ? fieldError(result.error, 'participantId') : undefined;
-      if (refusedName) setNameError(refusedName);
-      if (refusedId) setIdError(refusedId);
-      if (refusedName || refusedId) document.getElementById(refusedName ? 'name' : 'participant-id')?.focus();
-    } finally {
-      starting.current = false;
-    }
-  }
-
-  const refusedField =
-    fieldError(started.error, 'name') !== undefined ||
-    fieldError(started.error, 'participantId') !== undefined;
   const feedback = feedbackOf(quiz.feedback);
 
   return (
@@ -226,234 +124,28 @@ function Cover({ code }: { code: string }) {
         </div>
       </dl>
 
-      {previous && !earlierGone ? (
+      {earlier.saved ? (
         <EarlierSheet
-          saved={previous}
-          attempt={earlier}
-          secondsLeft={secondsLeft}
-          onForget={forgetEarlier}
-          onDeleted={onEarlierDeleted}
+          saved={earlier.saved}
+          attempt={earlier.attempt}
+          secondsLeft={earlier.secondsLeft}
+          onForget={() => {
+            earlier.forget();
+            // The notice and its button are gone; the next step is the name.
+            document.getElementById(NAME_ID)?.focus();
+          }}
+          onDeleted={earlier.onDeleted}
         />
-      ) : deleted ? (
-        <p ref={deletedRef} tabIndex={-1} role="status" className="notice mt-7">
-          {deleted === 'deleted'
-            ? 'Your sheet is deleted. Your name, answers and score are erased from ZDUNO, and the organizer no longer sees them.'
-            : 'This sheet was already deleted, so nothing is left of it on ZDUNO. This device has forgotten it too.'}
-        </p>
+      ) : earlier.deleted ? (
+        <DeletedNote outcome={earlier.deleted} />
       ) : null}
 
-      <form onSubmit={onSubmit} className="mt-8 flex flex-1 flex-col" noValidate>
-        <Field id="name" label="Your name" error={nameError} hint="The organizer sees it next to your score.">
-          <input
-            id="name"
-            className="input input-big"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setNameError(null);
-            }}
-            maxLength={60}
-            autoComplete="name"
-            aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? 'name-error' : 'name-hint'}
-          />
-        </Field>
-        {idLabel === null ? null : (
-          <Field
-            id="participant-id"
-            label={idLabel}
-            error={idError}
-            hint="Only the organizer sees it, next to your name."
-            className="mt-6"
-          >
-            <input
-              id="participant-id"
-              className="input input-big"
-              value={participantId}
-              onChange={(event) => {
-                setParticipantId(event.target.value);
-                setIdError(null);
-              }}
-              maxLength={64}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </Field>
-        )}
-        {started.error && !refusedField ? (
-          <p role="alert" className="notice mt-5" data-tone="error">
-            {errorMessage(started.error)}
-          </p>
-        ) : null}
-        <div className="screen-gap" />
-        <button
-          type="submit"
-          className={`btn btn-big ${stillOpen ? 'btn-secondary' : 'btn-primary'}`}
-          disabled={started.isLoading}
-        >
-          {started.isLoading
-            ? 'Starting…'
-            : stillOpen
-              ? 'Start a new sheet'
-              : takenBefore
-                ? 'Start again'
-                : 'Start the quiz'}
-        </button>
-        <p className="mt-3 text-small text-ink-soft">
-          {stillOpen
-            ? 'A new sheet does not replace the open one: the organizer sees both.'
-            : feedback === 'instant'
-              ? 'The timer starts when you press Start. Each answer is final once marked.'
-              : 'The timer starts when you press Start. Each answer is saved as you choose it.'}
-        </p>
-      </form>
+      <StartForm
+        code={code}
+        idLabel={quiz.participantIdLabel ?? null}
+        feedback={feedback}
+        earlier={earlier.open ? 'open' : earlier.over ? 'over' : null}
+      />
     </main>
-  );
-}
-
-const ENDED_ON_COVER: Record<EndedBy, string> = {
-  handed_in: 'You handed in this quiz',
-  time_up: 'Time ran out on your sheet',
-  closed: 'The quiz closed before you handed in your sheet',
-};
-
-/** The same, short, for a sheet whose marks come after the quiz closes. */
-const ENDED_SHORT: Record<EndedBy, string> = {
-  handed_in: 'Handed in',
-  time_up: 'Time ran out',
-  closed: 'Quiz closed',
-};
-
-/** The sheet this device started before: continue it while it is open, or look at the grade. */
-function EarlierSheet({
-  saved,
-  attempt,
-  secondsLeft,
-  onForget,
-  onDeleted,
-}: {
-  saved: SavedAttempt;
-  attempt?: Attempt;
-  secondsLeft: number;
-  onForget: () => void;
-  onDeleted: (outcome: DeleteOutcome) => void;
-}) {
-  const link = `/a/${saved.attemptId}`;
-  if (attempt && !attempt.finished)
-    return <OpenSheet attempt={attempt} link={link} secondsLeft={secondsLeft} onForget={onForget} />;
-  // Handed in, the marks still hidden by the server until the organizer closes the quiz. The cover
-  // re-reads the sheet on every visit, so they show here once the quiz is closed.
-  const awaiting = attempt?.finished && (attempt.marks === 'hidden' || attempt.score === null);
-  return (
-    <div className="notice mt-7">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {awaiting ? (
-          <div className="min-w-0 break-words">
-            <p className="font-semibold">
-              {ENDED_SHORT[attempt.endedBy ?? 'handed_in']}, marks after the quiz closes
-            </p>
-            <p>Sheet of {attempt.participantName}. Come back here then to see your marks.</p>
-          </div>
-        ) : (
-          <p className="min-w-0 break-words">
-            {attempt?.finished
-              ? `${ENDED_ON_COVER[attempt.endedBy ?? 'handed_in']} as ${attempt.participantName}: ${attempt.score} of ${attempt.maxScore} points.`
-              : `You started this quiz as ${saved.name}.`}
-          </p>
-        )}
-        <Link to={link} className="btn btn-secondary">
-          {awaiting ? 'See my sheet' : attempt?.finished ? 'See my result' : 'Open my sheet'}
-        </Link>
-      </div>
-      <ForgetButton onForget={onForget}>
-        {attempt?.finished ? (
-          // A handed-in sheet can be erased for good, not only forgotten here.
-          <DeleteSheet
-            attemptId={saved.attemptId}
-            participantName={attempt.participantName}
-            score={attempt.score}
-            maxScore={attempt.maxScore}
-            onDeleted={onDeleted}
-            className="-mx-2"
-          />
-        ) : null}
-      </ForgetButton>
-    </div>
-  );
-}
-
-function OpenSheet({
-  attempt,
-  link,
-  secondsLeft,
-  onForget,
-}: {
-  attempt: Attempt;
-  link: string;
-  secondsLeft: number;
-  onForget: () => void;
-}) {
-  const answered = attempt.questions.filter((question) => question.answer !== null).length;
-  const timeUp = secondsLeft === 0;
-  return (
-    <div className="notice mt-7">
-      <p className="font-semibold">{timeUp ? 'Your time is up' : 'Your sheet is still open'}</p>
-      <p className="break-words">
-        {attempt.participantName}, {answered} of {attempt.questions.length} answered
-        {timeUp ? '. Open the sheet to see your result.' : `, ${spoken(secondsLeft)} left.`}
-      </p>
-      <Link to={link} className={`btn mt-3 w-full ${timeUp ? 'btn-secondary' : 'btn-primary'}`}>
-        {timeUp ? 'See my result' : 'Open my sheet'}
-      </Link>
-      <ForgetButton onForget={onForget} />
-    </div>
-  );
-}
-
-/**
- * For a shared phone or kiosk: the next person removes the previous person's sheet from it.
- * It sits right under the main button, so it asks once before forgetting.
- */
-function ForgetButton({ onForget, children }: { onForget: () => void; children?: React.ReactNode }) {
-  const [asking, setAsking] = useState(false);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  const askRef = useRef<HTMLButtonElement>(null);
-  const answered = useRef(false);
-  useEffect(() => {
-    if (asking) confirmRef.current?.focus();
-    else if (answered.current) askRef.current?.focus();
-  }, [asking]);
-  if (!asking) {
-    return (
-      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <button
-          ref={askRef}
-          type="button"
-          className="btn btn-quiet -mx-2 whitespace-normal"
-          onClick={() => setAsking(true)}
-        >
-          Not you? Forget this sheet
-        </button>
-        {children}
-      </div>
-    );
-  }
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-3">
-      <p className="mr-auto">Forget this sheet on this device? The organizer keeps it.</p>
-      <button ref={confirmRef} type="button" className="btn btn-secondary" onClick={onForget}>
-        Forget the sheet
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet"
-        onClick={() => {
-          answered.current = true;
-          setAsking(false);
-        }}
-      >
-        Keep it
-      </button>
-    </div>
   );
 }

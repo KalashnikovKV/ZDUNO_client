@@ -1,13 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import {
-  alreadyMarked,
-  answerKey,
-  errorStatus,
-  sheetErrorMessage,
-  useAnswerMutation,
-  type SheetQuestion,
-} from '../api/quizApi';
-import { markOf } from '../lib/sheet';
+import { answerKey, useAnswerMutation } from '../api/quizApi';
+import { alreadyMarked, errorStatus, sheetErrorMessage } from '../api/errors';
+import type { SheetQuestion } from '../api/types';
+import { markOf, toggleOption } from '../lib/sheet';
 import { Blank, Choices, QuestionFrame, TypedLine, Verdict } from './QuestionParts';
 
 interface QuestionRowProps {
@@ -84,12 +79,7 @@ export function QuestionRow({
 
   function toggle(optionId: string) {
     reset();
-    const next =
-      question.type === 'single'
-        ? [optionId]
-        : selected.includes(optionId)
-          ? selected.filter((id) => id !== optionId)
-          : [...selected, optionId];
+    const next = toggleOption(question, selected, optionId);
     setSelected(next);
     onDraft?.(question.id, next.length > 0 ? next : null);
   }

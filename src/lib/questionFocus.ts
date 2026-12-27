@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react';
-import type { Attempt } from '../api/quizApi';
+import type { Attempt } from '../api/types';
 import { questionFormId, questionTitleId } from './sheet';
 
 function focusMarkButton(questionId: string) {

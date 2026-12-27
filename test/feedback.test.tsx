@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Attempt, Feedback } from '../src/api/quizApi';
+import type { Attempt, Feedback } from '../src/api/types';
 import { saveAttempt } from '../src/lib/attempts';
 import { LIMIT_PAUSE_MS } from '../src/lib/autosave';
 import { API, apiError, cleared, json, mockApi, saved } from './api-mock';
