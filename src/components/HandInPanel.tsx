@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
-import { errorStatus, lostConnection, sheetErrorMessage, type Attempt } from '../api/quizApi';
+import { errorStatus, lostConnection, sheetErrorMessage } from '../api/errors';
+import type { Attempt } from '../api/types';
 import type { Answering } from '../lib/answering';
 import type { HandIn } from '../lib/handIn';
 import type { GoTo } from '../lib/questionFocus';

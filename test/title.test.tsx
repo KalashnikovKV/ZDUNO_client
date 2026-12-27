@@ -2,7 +2,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import type { Attempt } from '../src/api/quizApi';
+import type { Attempt } from '../src/api/types';
 import { saveAttempt } from '../src/lib/attempts';
 import { tabTimeLeft } from '../src/lib/time';
 import { useDocumentTitle } from '../src/lib/title';

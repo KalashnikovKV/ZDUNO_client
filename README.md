@@ -107,7 +107,7 @@ npm run dev          # http://localhost:5173, /api проксируется на
 
 | Команда                              | Что делает                                          |
 | ------------------------------------ | --------------------------------------------------- |
-| `npm test`                           | 148 тестов: сценарии на замоканном API и юнит-тесты |
+| `npm test`                           | 149 тестов: сценарии на замоканном API и юнит-тесты |
 | `npm run lint` · `npm run typecheck` | ESLint, TypeScript                                  |
 | `npm run format`                     | проверка Prettier                                   |
 | `npm run build`                      | сборка в `dist/`                                    |
@@ -119,12 +119,14 @@ npm run dev          # http://localhost:5173, /api проксируется на
 src/
 ├── pages/        JoinPage (код) → CoverPage (имя) → SheetPage (загрузить лист и выбрать экран)
 ├── components/   Sheet — лист, HandInPanel — сдача, ResultBlock и AnswerList — итог,
-│                 QuestionRow (отметить ответ), SavedQuestionRow (сохраняется сам), Steps, Timer
+│                 QuestionRow (отметить ответ), SavedQuestionRow (сохраняется сам), Steps, Timer,
+│                 StartForm и EarlierSheet — части обложки
 ├── lib/          answering.ts — два способа принимать ответы за одним интерфейсом
 │                 autosave.ts  — очередь сохранения: повторы, паузы, последний выбор
 │                 handIn.ts    — сдача и автосдача на 0:00
-│                 attempts.ts  — листы этого устройства; time.ts — таймер по часам сервера
-├── api/          quizApi.ts — RTK Query к /api/public/*
+│                 attempts.ts  — листы этого устройства, earlierSheet.ts — прошлый лист на обложке
+│                 time.ts      — таймер по часам сервера
+├── api/          quizApi.ts — RTK Query к /api/public/*, types.ts — форматы, errors.ts — ошибки
 ├── ui/           Logo, Mark, CodeBoxes, Field, ConfirmDialog — общие с панелью
 └── styles/       zduno.css — токены и классы дизайн-системы, sheet.css, result.css
 nginx/            конфиг и заголовки безопасности для образа

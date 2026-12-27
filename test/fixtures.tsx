@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import type { Attempt, Feedback, Theme } from '../src/api/quizApi';
+import type { Attempt, Feedback, Theme } from '../src/api/types';
 import { routes } from '../src/routes';
 import { makeStore } from '../src/store';
 

@@ -2,19 +2,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { SerializedError } from '@reduxjs/toolkit';
 import { QueryStatus, type FetchBaseQueryError } from '@reduxjs/toolkit/query';
-import {
-  alreadyMarked,
-  answerKey,
-  errorStatus,
-  lostConnection,
-  quizApi,
-  saveKey,
-  saveOutcome,
-  savesAsYouGo,
-  sheetErrorMessage,
-  type Attempt,
-  type SheetQuestion,
-} from '../api/quizApi';
+import { answerKey, quizApi, saveKey } from '../api/quizApi';
+import { alreadyMarked, errorStatus, lostConnection, saveOutcome, sheetErrorMessage } from '../api/errors';
+import type { Attempt, SheetQuestion } from '../api/types';
+import { savesAsYouGo } from '../lib/sheet';
 import type { AppDispatch, RootState } from '../store';
 import { AnswerSaver, type Failure, type SaveTrouble } from './autosave';
 

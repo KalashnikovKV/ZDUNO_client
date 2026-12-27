@@ -1,4 +1,4 @@
-import type { SheetQuestion } from '../api/quizApi';
+import type { Attempt, Feedback, SheetQuestion } from '../api/types';
 
 /** The ids of a question's form and heading, so the sheet can move focus to a question it shows. */
 export const questionFormId = (questionId: string) => `question-${questionId}`;
@@ -22,4 +22,16 @@ export function ownAnswer(question: SheetQuestion): string {
     .filter((option) => response.includes(option.id))
     .map((option) => option.text)
     .join(', ');
+}
+
+/** Not passed, and the quiz still takes new sheets: the person may try once more. */
+export const canStartAgain = (attempt: Attempt) => attempt.passed === false && !attempt.quiz.closed;
+
+/** Instant feedback marks each answer for good; the other modes save answers as they are chosen. */
+export const savesAsYouGo = (feedback: Feedback) => feedback !== 'instant';
+
+/** The choice after a click on an option: the only one, or one more or less of several. */
+export function toggleOption(question: SheetQuestion, chosen: readonly string[], optionId: string): string[] {
+  if (question.type === 'single') return [optionId];
+  return chosen.includes(optionId) ? chosen.filter((id) => id !== optionId) : [...chosen, optionId];
 }

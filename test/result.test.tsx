@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Attempt } from '../src/api/quizApi';
+import type { Attempt } from '../src/api/types';
 import { ResultBlock } from '../src/components/ResultBlock';
 
 function done(overrides: Partial<Attempt> = {}): Attempt {

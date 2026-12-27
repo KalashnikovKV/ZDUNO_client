@@ -1,4 +1,4 @@
-import type { Attempt } from '../api/quizApi';
+import type { Attempt } from '../api/types';
 import { markOf, ownAnswer, points } from '../lib/sheet';
 import { Mark } from '../ui/Mark';
 

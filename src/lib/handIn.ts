@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
-import { errorStatus, useFinishMutation, type Attempt } from '../api/quizApi';
+import { useFinishMutation } from '../api/quizApi';
+import { errorStatus } from '../api/errors';
+import type { Attempt } from '../api/types';
 import type { Answering, UnsentTrouble } from './answering';
 import type { GoTo } from './questionFocus';
 

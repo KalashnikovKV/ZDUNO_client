@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Attempt } from '../src/api/quizApi';
+import type { Attempt } from '../src/api/types';
 import { saveAttempt } from '../src/lib/attempts';
 import { API, apiError, json, mockApi } from './api-mock';
 import { COVER, renderAt, rowOf, sheet, showQuestion } from './fixtures';
@@ -245,6 +245,19 @@ describe('a name the server refuses', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start the quiz' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(API.tooManyStarts(8));
     expect(screen.getByLabelText('Your name')).toHaveValue('Pat');
+  });
+
+  it('says that the quiz is full, and starts nothing', async () => {
+    mockApi({
+      'GET /api/public/quizzes/AB3X9K': () => json(200, COVER),
+      'POST /api/public/quizzes/AB3X9K/attempts': () => apiError(409, 'quiz_full', API.quizFull),
+    });
+    const router = renderAt('/q/AB3X9K');
+    await userEvent.type(await screen.findByLabelText('Your name'), 'Pat');
+    await userEvent.click(screen.getByRole('button', { name: 'Start the quiz' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(API.quizFull);
+    expect(router.state.location.pathname).toBe('/q/AB3X9K');
+    expect(window.localStorage.getItem('zduno.attempts')).toBeNull();
   });
 
   it('explains a sheet refused for too many wrong tokens from the network', async () => {
