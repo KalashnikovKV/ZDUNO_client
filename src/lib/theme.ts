@@ -8,7 +8,7 @@ const COMPANY_GROUNDS: readonly string[] = ['ink', 'plum', 'slate', 'teal'] sati
  * default yellow, so 'form', a missing value (an older server) and an unknown one all remove it.
  * Only the attribute changes, never an inline style: the CSP stays strict.
  */
-export function applyTheme(theme: Theme | undefined) {
+function applyTheme(theme: Theme | undefined) {
   const root = document.documentElement;
   if (theme && COMPANY_GROUNDS.includes(theme)) root.dataset.theme = theme;
   else delete root.dataset.theme;

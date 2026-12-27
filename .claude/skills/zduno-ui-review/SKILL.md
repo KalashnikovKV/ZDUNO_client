@@ -66,8 +66,8 @@ Open the images and judge them. A green test run doesn't show what the screen lo
 These must be byte-identical in both front-ends:
 
 - `src/styles/zduno.css`;
-- `src/ui/{Logo,Mark,CodeBoxes,Field}.tsx`;
-- `src/lib/code.ts`;
+- `src/ui/{Logo,Mark,CodeBoxes,Field,ConfirmDialog}.tsx`;
+- `src/lib/{code,title}.ts`, `src/components/FocusOnNavigate.tsx`;
 - `DESIGN.md`, `docs/contrast.mjs`;
 - `nginx/security-headers.conf`;
 - `eslint.config.js`;
@@ -75,7 +75,8 @@ These must be byte-identical in both front-ends:
 
 ```bash
 for f in src/styles/zduno.css src/ui/Logo.tsx src/ui/Mark.tsx src/ui/CodeBoxes.tsx src/ui/Field.tsx \
-         src/lib/code.ts DESIGN.md docs/contrast.mjs nginx/security-headers.conf eslint.config.js .claude/skills/zduno-ui-review/SKILL.md; do
+         src/ui/ConfirmDialog.tsx src/lib/code.ts src/lib/title.ts src/components/FocusOnNavigate.tsx \
+         DESIGN.md docs/contrast.mjs nginx/security-headers.conf eslint.config.js .claude/skills/zduno-ui-review/SKILL.md; do
   diff -q "../ZDUNO_client/$f" "../ZDUNO_server_client/$f" || echo "differs: $f"
 done
 ```

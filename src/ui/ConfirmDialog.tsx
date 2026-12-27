@@ -16,9 +16,9 @@ interface ConfirmDialogProps {
 }
 
 /**
- * A modal question with one way forward and one way back, as ConfirmDialog in the panel. A native
- * <dialog>: it keeps focus inside, Escape closes it, and focus goes back to the button that
- * opened it. Escape and the cancel button both call onCancel.
+ * A modal question with one way forward and one way back. A native <dialog>: it keeps focus
+ * inside, and focus goes back to the button that opened it. Escape and the cancel button both call
+ * onCancel, except while the request is on its way: then its outcome is worth waiting for.
  */
 export function ConfirmDialog({
   open,
@@ -34,6 +34,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // A page can hold several dialogs; each needs its own title id.
   const titleId = useId();
 
   useEffect(() => {

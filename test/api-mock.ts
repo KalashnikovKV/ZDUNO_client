@@ -9,7 +9,7 @@ export const json = (status: number, body: unknown) =>
 export const apiError = (status: number, code: string, message: string, details?: unknown) =>
   json(status, { error: { code, message, ...(details === undefined ? {} : { details }) } });
 
-/** Texts the API answers with today (ZDUNO_server_admin: src/lib, src/modules/public/routes.ts). */
+/** Texts the API answers with today (ZDUNO_server_admin: src/lib, src/modules/public). */
 export const API = {
   noRoute: 'This address does not exist. Check the link.',
   noSheet: 'This sheet was not found. Enter the quiz code again to start a new one.',

@@ -27,7 +27,7 @@ export type Feedback = 'instant' | 'on_hand_in' | 'after_close';
  */
 export type Marks = 'shown' | 'score_only' | 'hidden';
 
-export interface QuizCover {
+interface QuizCover {
   code: string;
   title: string;
   description: string;
@@ -69,6 +69,8 @@ export interface AttemptBody {
     theme?: Theme;
     /** The label of the ID the quiz asks for; not every server sends it with the sheet. */
     participantIdLabel?: string | null;
+    /** The quiz takes no new sheets any more; not every server sends it. */
+    closed?: boolean;
   };
   startedAt: string;
   deadlineAt: string;
@@ -121,10 +123,13 @@ const received = (attempt: AttemptBody): Attempt => ({
   receivedAt: Date.now(),
 });
 
+/** Not passed, and the quiz still takes new sheets: the person may try once more. */
+export const canStartAgain = (attempt: Attempt) => attempt.passed === false && !attempt.quiz.closed;
+
 /** Instant feedback marks each answer for good; the other modes save answers as they are chosen. */
 export const savesAsYouGo = (feedback: Feedback) => feedback !== 'instant';
 
-export interface AnswerResult {
+interface AnswerResult {
   questionId: string;
   correct: boolean;
   pointsAwarded: number;
@@ -132,12 +137,12 @@ export interface AnswerResult {
 }
 
 /** In the modes that save as you go: the answer is kept, its mark is not told until later. */
-export interface SaveResult {
+interface SaveResult {
   questionId: string;
   saved: true;
 }
 
-export interface StartRequest {
+interface StartRequest {
   code: string;
   name: string;
   /** Sent only when the quiz asks for an ID; the server refuses one it did not ask for. */
@@ -321,11 +326,11 @@ export const {
   useDeleteAttemptMutation,
 } = quizApi;
 
-export interface ApiErrorBody {
+interface ApiErrorBody {
   error?: { code?: string; message?: string; details?: { path: string; message: string }[] };
 }
 
-export function errorCode(error: FetchBaseQueryError | SerializedError | undefined): string | undefined {
+function errorCode(error: FetchBaseQueryError | SerializedError | undefined): string | undefined {
   if (!error || !('status' in error)) return undefined;
   return (error.data as ApiErrorBody | undefined)?.error?.code;
 }
