@@ -5,12 +5,12 @@
   <img src="docs/logo.png" alt="ZDUNO" width="220">
 </picture>
 
-### Приложение участника
+### Participant app
 
-Ввести код, ответить на вопросы, увидеть результат.<br>
-С телефона и без регистрации.
+Type the code, answer the questions, see the result.<br>
+From a phone, without an account.
 
-**[Открыть демо](https://kalashnikovkv.github.io/ZDUNO_client/)** · три квиза на выдуманных данных, без сервера
+**[Open the demo](https://kalashnikovkv.github.io/ZDUNO_client/)** · three quizzes on made-up data, no server
 
 [![CI](https://github.com/KalashnikovKV/ZDUNO_client/actions/workflows/ci.yml/badge.svg)](https://github.com/KalashnikovKV/ZDUNO_client/actions/workflows/ci.yml)
 ![React 19](https://img.shields.io/badge/React-19-1F2742?logo=react&logoColor=white)
@@ -20,122 +20,122 @@
 ![Tests](https://img.shields.io/badge/tests-156_passing-0B7A53)
 ![npm audit](https://img.shields.io/badge/npm_audit-0_vulnerabilities-0B7A53)
 
-[Возможности](#возможности) · [Запуск](#запуск) · [Дизайн](#дизайн-закрашенный-кружок) · [Безопасность](#безопасность) · [Разработка](#разработка)
+[Features](#features) · [Getting started](#getting-started) · [Design](#design-the-filled-circle) · [Security](#security) · [Development](#development)
 
 </div>
 
 <p align="center">
-  <img src="docs/hero.png" alt="Пять экранов: код квиза, обложка, вопрос, ответ с отметкой сервера и итог; фон — цвет компании" width="900">
+  <img src="docs/hero.png" alt="Five screens: the quiz code, the cover, a question, an answer with the server's mark and the result, all on the company colour" width="900">
 </p>
 
-ZDUNO — квизы и проверочные тесты для компаний: вводный тест новичка, техника безопасности, пятничная викторина. Организатор показывает код на экране, участники открывают квиз здесь.
+ZDUNO is quizzes and knowledge checks for companies: onboarding, workplace safety, a Friday trivia round. The organizer shows a code on the screen, and participants open the quiz here.
 
-| Репозиторий                                                                   | Роль                                                          |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| **`ZDUNO_client`**, вы здесь                                                  | приложение участника                                          |
-| [`ZDUNO_server_client`](https://github.com/KalashnikovKV/ZDUNO_server_client) | панель организатора                                           |
-| [`ZDUNO_server_admin`](https://github.com/KalashnikovKV/ZDUNO_server_admin)   | сервер и база, там же `docker-compose.yml` для всего продукта |
+| Repository                                                                    | Role                                                                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **`ZDUNO_client`**, you are here                                              | participant app                                                          |
+| [`ZDUNO_server_client`](https://github.com/KalashnikovKV/ZDUNO_server_client) | organizer panel                                                          |
+| [`ZDUNO_server_admin`](https://github.com/KalashnikovKV/ZDUNO_server_admin)   | server and database, with the `docker-compose.yml` for the whole product |
 
-## Возможности
+## Features
 
-- **Вход за секунды.** Код из шести знаков или ссылка из QR, потом имя. Аккаунт не нужен.
-- **Один вопрос на экране.** Номера сверху показывают, где ответ уже есть, и ведут к любому вопросу.
-- **Три типа вопросов.** Один ответ, несколько ответов, короткий текст.
-- **Ничего не теряется.** Перезагрузка, закрытая вкладка или пропавшая сеть не стирают лист.
-- **Честный таймер.** Время считает сервер. На нуле лист сдаётся сам.
-- **Цвет компании.** Весь экран — на фоне, который выбрал владелец. Тёмная тема следует за телефоном.
-- **Право стереть.** Свой сданный лист участник может удалить: имя, ответы и балл исчезнут и у организатора.
+- **In within seconds.** A six-character code or a link from a QR code, then a name. No account needed.
+- **One question per screen.** The numbers at the top show which questions have an answer and lead to any of them.
+- **Three kinds of questions.** One answer, several answers, a short text.
+- **Nothing gets lost.** A reload, a closed tab or a lost connection does not erase the sheet.
+- **A fair timer.** The server keeps the time. At zero the sheet is handed in by itself.
+- **The company colour.** The whole screen is on the background the owner chose. The dark theme follows the phone.
+- **The right to erase.** Participants can delete their own handed-in sheet: the name, the answers and the score disappear for the organizer too.
 
-### Когда видны оценки
+### When marks are shown
 
-Режим выбирает организатор, обложка говорит о нём заранее.
+The organizer chooses, and the cover says so in advance.
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/answer-instant.png" alt="Ответ «1972» отмечен красным: Not correct, 0 points" width="250"></td>
-    <td align="center" width="33%"><img src="docs/answer-saved.png" alt="Выбранный ответ сохранён, оценки нет: Saved и Clear answer" width="250"></td>
-    <td align="center" width="33%"><img src="docs/handed-in.png" alt="Лист сдан: ответы видны, оценки появятся после закрытия квиза" width="250"></td>
+    <td align="center" width="33%"><img src="docs/answer-instant.png" alt="The answer 1972 is marked red: Not correct, 0 points" width="250"></td>
+    <td align="center" width="33%"><img src="docs/answer-saved.png" alt="The chosen answer is saved and there is no mark: Saved and Clear answer" width="250"></td>
+    <td align="center" width="33%"><img src="docs/handed-in.png" alt="The sheet is handed in: the answers are visible, marks come after the quiz closes" width="250"></td>
   </tr>
   <tr>
-    <td valign="top"><b>После каждого ответа.</b> Сервер сразу говорит «верно» или «неверно», ответ окончательный.</td>
-    <td valign="top"><b>При сдаче.</b> Ответы сохраняются сами, их можно менять. После сдачи виден балл, но не то, какие ответы верны.</td>
-    <td valign="top"><b>После закрытия квиза.</b> Лист сдан, балла пока нет. Он появится здесь же, когда организатор закроет квиз.</td>
+    <td valign="top"><b>After every answer.</b> The server says "correct" or "not correct" at once, and the answer is final.</td>
+    <td valign="top"><b>On handing in.</b> Answers save themselves and can be changed. After handing in, the score is visible, but not which answers are correct.</td>
+    <td valign="top"><b>After the quiz closes.</b> The sheet is handed in, with no score yet. It appears in the same place once the organizer closes the quiz.</td>
   </tr>
 </table>
 
-Как приложение ведёт себя в деталях — при обрыве сети, отказе сервера, повторе, на общем телефоне — описано в [`docs/behaviour.md`](docs/behaviour.md).
+How the app behaves in detail (a lost connection, a refusal from the server, another attempt, a shared phone) is described in [`docs/behaviour.md`](docs/behaviour.md).
 
-## Запуск
+## Getting started
 
-Проще всего поднять весь продукт из соседнего репозитория [`ZDUNO_server_admin`](https://github.com/KalashnikovKV/ZDUNO_server_admin#запуск):
+The easiest way is to start the whole product from the neighbouring repository [`ZDUNO_server_admin`](https://github.com/KalashnikovKV/ZDUNO_server_admin#getting-started):
 
 ```bash
-docker compose --profile full up -d --build --wait   # приложение → http://localhost:8080
+docker compose --profile full up -d --build --wait   # app → http://localhost:8080
 ```
 
-Для разработки запустите там API, а здесь:
+For development, start the API there, and here run:
 
 ```bash
 npm ci
-npm run dev          # http://localhost:5173, /api проксируется на 127.0.0.1:3300
+npm run dev          # http://localhost:5173, /api is proxied to 127.0.0.1:3300
 ```
 
-Другой адрес API: `ZDUNO_API=http://127.0.0.1:4000 npm run dev`.
+For another API address: `ZDUNO_API=http://127.0.0.1:4000 npm run dev`.
 
-## Дизайн: закрашенный кружок
+## Design: the filled circle
 
-Главное действие в продукте одно: выбрать ответ и закрасить кружок. Поэтому кружок — единственный мотив. Он в логотипе, в вариантах, в коде квиза и в итоге. Остальное тихое.
+The product has one main action: pick an answer and fill in a circle. So the circle is the only motif. It is in the logo, in the options, in the quiz code and in the result. Everything else is quiet.
 
-| Что                   | Что значит                                         |
-| --------------------- | -------------------------------------------------- |
-| **Цвет фона**         | компания: человек видит её, а не сервис            |
-| **Тёмно-синий**       | текст, выбранный ответ, главная кнопка             |
-| **Зелёный и красный** | только решение сервера, всегда со знаком и словами |
-| **Круг и квадрат**    | один ответ и несколько ответов                     |
+| What                  | What it means                                            |
+| --------------------- | -------------------------------------------------------- |
+| **Background colour** | the company: people see it, not the service              |
+| **Dark blue**         | text, the chosen answer, the primary button              |
+| **Green and red**     | only the server's decision, always with a sign and words |
+| **Circle and square** | one answer and several answers                           |
 
-Шрифт один — Rubik. Движение появляется только в ответ на действие и отключается при `prefers-reduced-motion`. Цвета, классы и список того, чего не делаем, — в [`DESIGN.md`](DESIGN.md). Дизайн-система общая с панелью.
+There is one typeface, Rubik. Motion appears only in response to an action and is off with `prefers-reduced-motion`. Colours, classes and the list of things we do not do are in [`DESIGN.md`](DESIGN.md). The design system is shared with the panel.
 
-## Безопасность
+## Security
 
-- **Правильных ответов в приложении нет.** Проверяет только сервер. Он же решает, показать ли балл и отметки. Ключи есть лишь у выдуманных квизов из `demo/`, в обычную сборку эта папка не входит.
-- **Токен листа** живёт в этом браузере и уходит в заголовке `X-Attempt-Token`. На сервере хранится только его хеш.
-- **Строгий CSP:** `default-src 'self'`, без `unsafe-inline`, внешних шрифтов и CDN.
-- **Один адрес:** nginx проксирует `/api/` на сервер, CORS не нужен.
-- **Образ без root** (`nginx-unprivileged`), без source maps.
+- **There are no correct answers in the app.** Only the server checks. It also decides whether to show the score and the marks. Only the made-up quizzes in `demo/` have keys, and that folder is not part of the regular build.
+- **The token of a sheet** lives in this browser and is sent in the `X-Attempt-Token` header. The server keeps only its hash.
+- **A strict CSP:** `default-src 'self'`, no `unsafe-inline`, no external fonts or CDNs.
+- **One address:** nginx proxies `/api/` to the server, so CORS is not needed.
+- **An image without root** (`nginx-unprivileged`) and without source maps.
 
-Подробнее о хранении на устройстве и о настройке nginx за балансировщиком — в [`docs/behaviour.md`](docs/behaviour.md#что-хранится-на-устройстве).
+More about what is kept on the device and about running nginx behind a load balancer is in [`docs/behaviour.md`](docs/behaviour.md#what-is-kept-on-the-device).
 
-## Разработка
+## Development
 
-| Команда                              | Что делает                                              |
-| ------------------------------------ | ------------------------------------------------------- |
-| `npm test`                           | 156 тестов: сценарии на замоканном API и юнит-тесты     |
-| `npm run lint` · `npm run typecheck` | ESLint, TypeScript                                      |
-| `npm run format`                     | проверка Prettier                                       |
-| `npm run build`                      | сборка в `dist/`                                        |
-| `npm run demo`                       | демо без сервера: <http://localhost:5173/ZDUNO_client/> |
-| `npm run build:demo`                 | сборка демо в `dist-demo/`                              |
+| Command                              | What it does                                                 |
+| ------------------------------------ | ------------------------------------------------------------ |
+| `npm test`                           | 156 tests: scenarios on a mocked API and unit tests          |
+| `npm run lint` · `npm run typecheck` | ESLint, TypeScript                                           |
+| `npm run format`                     | Prettier check                                               |
+| `npm run build`                      | build into `dist/`                                           |
+| `npm run demo`                       | demo without a server: <http://localhost:5173/ZDUNO_client/> |
+| `npm run build:demo`                 | build of the demo into `dist-demo/`                          |
 
 <details>
-<summary><b>Структура кода</b></summary>
+<summary><b>Code structure</b></summary>
 
 ```text
 src/
-├── pages/        JoinPage (код) → CoverPage (имя) → SheetPage (загрузить лист и выбрать экран)
-├── components/   Sheet — лист, HandInPanel — сдача, ResultBlock и AnswerList — итог,
-│                 QuestionRow (отметить ответ), SavedQuestionRow (сохраняется сам), Steps, Timer,
-│                 StartForm и EarlierSheet — части обложки
-├── lib/          answering.ts — два способа принимать ответы за одним интерфейсом
-│                 autosave.ts  — очередь сохранения: повторы, паузы, последний выбор
-│                 handIn.ts    — сдача и автосдача на 0:00
-│                 attempts.ts  — листы этого устройства, earlierSheet.ts — прошлый лист на обложке
-│                 time.ts      — таймер по часам сервера
-├── api/          quizApi.ts — RTK Query к /api/public/*, types.ts — форматы, errors.ts — ошибки
-├── ui/           Logo, Mark, CodeBoxes, Field, ConfirmDialog — общие с панелью
-└── styles/       zduno.css — токены и классы дизайн-системы, sheet.css, result.css
-demo/             демо для GitHub Pages: свой вход, замена сервера в странице, три квиза
-nginx/            конфиг и заголовки безопасности для образа
-test/             сценарии, режимы оценок, автосохранение, отказы сервера, удаление листа
+├── pages/        JoinPage (code) → CoverPage (name) → SheetPage (load the sheet, pick the screen)
+├── components/   Sheet — the sheet, HandInPanel — handing in, ResultBlock and AnswerList — the result,
+│                 QuestionRow (mark an answer), SavedQuestionRow (saves itself), Steps, Timer,
+│                 StartForm and EarlierSheet — parts of the cover
+├── lib/          answering.ts — two ways of taking answers behind one interface
+│                 autosave.ts  — the saving queue: retries, pauses, the last choice wins
+│                 handIn.ts    — handing in, also by itself at 0:00
+│                 attempts.ts  — sheets of this device, earlierSheet.ts — the earlier sheet on the cover
+│                 time.ts      — a timer on the server's clock
+├── api/          quizApi.ts — RTK Query for /api/public/*, types.ts — formats, errors.ts — errors
+├── ui/           Logo, Mark, CodeBoxes, Field, ConfirmDialog — shared with the panel
+└── styles/       zduno.css — tokens and classes of the design system, sheet.css, result.css
+demo/             demo for GitHub Pages: its own entry, a stand-in for the server, three quizzes
+nginx/            config and security headers for the image
+test/             scenarios, ways of showing marks, autosave, server refusals, deleting a sheet
 ```
 
 </details>

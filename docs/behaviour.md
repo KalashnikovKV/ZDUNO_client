@@ -1,73 +1,73 @@
-# Как ведёт себя приложение
+# How the app behaves
 
-Подробности для тех, кто меняет приложение или разбирается, почему оно поступило именно так.
+Details for those who change the app or want to know why it did what it did.
 
-- [Обложка](#обложка)
-- [Вопросы и ответы](#вопросы-и-ответы)
-- [Сдача и время](#сдача-и-время)
-- [Итог](#итог)
-- [Сеть и отказы сервера](#сеть-и-отказы-сервера)
-- [Что хранится на устройстве](#что-хранится-на-устройстве)
+- [Cover](#cover)
+- [Questions and answers](#questions-and-answers)
+- [Handing in and time](#handing-in-and-time)
+- [Result](#result)
+- [Network and server refusals](#network-and-server-refusals)
+- [What is kept on the device](#what-is-kept-on-the-device)
 - [nginx](#nginx)
 
-## Обложка
+## Cover
 
-- Код вводится в любом регистре, с дефисом и без: `M93-R3A`. Ссылка из QR ведёт на `/q/M93R3A`.
-- Видны компания, число вопросов, лимит времени, проходной балл и строка «Marks» — когда покажут оценки.
-- Организатор может просить ID рядом с именем, например «Employee number». Это второе обязательное поле под его подписью. На листе ID виден под именем, на проекторе его нет.
-- Если на устройстве есть прошлый лист этого квиза, открытый предлагают продолжить, а у сданного показывают балл и ссылку на результат. Пока сервер прячет оценки, обложка пишет «Handed in, marks after the quiz closes» и перечитывает лист при каждом открытии.
+- The code can be typed in any case, with or without a hyphen: `M93-R3A`. The link in the QR code leads to `/q/M93R3A`.
+- It shows the company, the number of questions, the time limit, the pass mark and a "Marks" line that says when marks will be shown.
+- The organizer can ask for an ID next to the name, for example "Employee number". It is a second required field under the organizer's own label. On the sheet the ID stands under the name; the projector does not show it.
+- If the device has an earlier sheet of this quiz, an open one can be continued, and a handed-in one shows its score and a link to the result. While the server hides the marks, the cover says "Handed in, marks after the quiz closes" and reads the sheet again every time it is opened.
 
-## Вопросы и ответы
+## Questions and answers
 
-Регистр, лишние пробелы и точка в конце текстового ответа не важны.
+Case, extra spaces and a full stop at the end of a typed answer do not matter.
 
-**Оценка после каждого ответа (`instant`).** Ответ отмечается кнопкой Mark answer и становится окончательным. Фокус клавиатуры остаётся на оценке, Tab ведёт к следующему вопросу.
+**A mark after every answer (`instant`).** An answer is marked with the Mark answer button and becomes final. Keyboard focus stays on the mark, Tab leads to the next question.
 
-**Ответы сохраняются сами (`on_hand_in`, `after_close`).** Вариант уходит сразу, текст — после паузы 0,7 с или когда человек ушёл из поля. До сдачи ответ можно поменять или очистить.
+**Answers save themselves (`on_hand_in`, `after_close`).** An option is sent at once, text after a pause of 0.7 s or when the person leaves the field. Until the sheet is handed in, an answer can be changed or cleared.
 
-- Под вопросом тихий статус: «Saving…», «Saved», «Cleared» или «Not saved» со словами сервера и кнопкой «Try again».
-- Запросы идут по одному на весь лист, последний выбор побеждает, совпадающий с сохранённым не отправляется.
-- После `429` сохранение ждёт 15 с и продолжает само. Без сети ответ ждёт «Try again», следующего выбора или возвращения связи.
+- There is a quiet status under the question: "Saving…", "Saved", "Cleared", or "Not saved" with the server's words and a "Try again" button.
+- Requests go one at a time for the whole sheet, the last choice wins, and a choice equal to the saved one is not sent.
+- After a `429` saving waits 15 s and continues by itself. Without a network the answer waits for "Try again", the next choice or the connection to return.
 
-## Сдача и время
+## Handing in and time
 
-- Выбрал, но забыл нажать Mark answer — при сдаче приложение скажет, сколько таких ответов, и отметит их вместе со сдачей. Кнопка «Show the first unmarked answer» вернёт к первому.
-- Такие ответы уходят по одному. Если сервер отклонил ответ (например, в тексте скрытый символ), лист не сдаётся: под полем слова сервера, внизу номер вопроса и кнопка к нему.
-- При `429` или без сети отправка останавливается, выбранное остаётся на месте, сдачу можно повторить.
-- Закрыть страницу с несохранёнными ответами браузер не даст без вопроса.
-- Таймер поправляет разницу часов в момент ответа сервера, поэтому ни неверные часы телефона, ни кэш времени не прибавляют. За 30 секунд до конца он краснеет.
-- На 0:00 вопросы закрываются и лист сдаётся сам. Если сеть подвела, сдача повторяется.
+- If someone picked an answer but forgot to press Mark answer, the app says how many such answers there are when they hand in, and marks them together with handing in. The "Show the first unmarked answer" button leads back to the first one.
+- Such answers are sent one by one. If the server refuses one (for example, because of a hidden character in the text), the sheet is not handed in: the server's words are under the field, and the number of the question with a button to it is at the bottom.
+- On a `429` or without a network sending stops, the choices stay in place and handing in can be repeated.
+- The browser does not close a page with unsaved answers without asking.
+- The timer corrects for the difference between clocks at the moment the server responds, so neither a wrong phone clock nor a cache adds time. It turns red 30 seconds before the end.
+- At 0:00 the questions close and the sheet is handed in by itself. If the network fails, handing in is repeated.
 
-## Итог
+## Result
 
-- Сказано, чем кончился лист: «Handed in after 3 min», «Time ran out» или «The organizer closed the quiz before you handed it in». Это записывает сервер.
-- Если есть проходной балл, сервер пишет «Passed» или «Not passed». Кнопка «Start again» есть, только пока квиз открыт.
-- Свой сданный лист можно стереть: «Delete my sheet» на экране итога и на обложке. Диалог говорит, что пропадёт: имя, ответы и балл, у организатора тоже. Файл, который он уже скачал, остаётся у него.
+- It says how the sheet ended: "Handed in after 3 min", "Time ran out" or "The organizer closed the quiz before you handed it in". The server records this.
+- If there is a pass mark, the server says "Passed" or "Not passed". The "Start again" button is there only while the quiz is open.
+- A person can erase their own handed-in sheet: "Delete my sheet" on the result screen and on the cover. The dialog says what will be gone: the name, the answers and the score, for the organizer too. A file the organizer has already downloaded stays with them.
 
-## Сеть и отказы сервера
+## Network and server refusals
 
-- Пропала сеть — лист остаётся на экране, сверху «You are offline».
-- Для неверного кода, закрытого квиза, листа с другого устройства и листа, который убрал организатор, есть свои экраны.
-- Отказ сервера в имени или ID пишется под полем. При `429` видно, какой лимит сработал и сколько ждать: это слова сервера.
-- Квиз принимает до 5000 листов. Дальше обложка отвечает словами сервера, что мест нет и нужен новый код; начатые листы работают как обычно.
+- If the network is gone, the sheet stays on the screen with "You are offline" at the top.
+- A wrong code, a closed quiz, a sheet from another device and a sheet removed by the organizer each have their own screen.
+- When the server refuses a name or an ID, its words are under the field. On a `429` one can see which limit was hit and how long to wait: these are the server's words.
+- A quiz takes up to 5000 sheets. After that the cover says, in the server's words, that there is no room and a new code is needed; sheets that have been started work as usual.
 
-## Что хранится на устройстве
+## What is kept on the device
 
-В `localStorage` лежат только id и токены последних 20 листов этого браузера, без ответов.
+`localStorage` holds only the ids and tokens of the last 20 sheets of this browser, without answers.
 
-| Лист                                          | Сколько помнится                   |
-| --------------------------------------------- | ---------------------------------- |
-| открытый                                      | сутки, по одному на код            |
-| сданный                                       | два часа                           |
-| сданный, пока оценки скрыты до закрытия квиза | семь дней, чтобы вернуться за ними |
-| удалённый участником или организатором        | забывается сразу                   |
+| Sheet                                                      | How long it is remembered         |
+| ---------------------------------------------------------- | --------------------------------- |
+| open                                                       | a day, one per code               |
+| handed in                                                  | two hours                         |
+| handed in, while marks are hidden until the quiz is closed | seven days, to come back for them |
+| deleted by the participant or the organizer                | forgotten at once                 |
 
-На общем телефоне помогут «Not you? Forget this sheet» на обложке и «Forget all sheets on this device» на странице кода. Если хранилище недоступно (приватный режим), лист живёт в памяти вкладки.
+On a shared phone there are "Not you? Forget this sheet" on the cover and "Forget all sheets on this device" on the code page. If storage is not available (private mode), the sheet lives in the memory of the tab.
 
 ## nginx
 
-- CSP `default-src 'self'` без `unsafe-inline`, `frame-ancestors 'none'`. Также `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`.
-- Source maps нужны только для локальной отладки: бандл на них не ссылается, Docker-образ их удаляет.
-- Сборка отдаётся в gzip. Ответы API не сжимаются: в них токены рядом с текстом, который ввёл человек (защита от BREACH).
-- `index.html` не кешируется, файлы с хешем в имени кешируются на год.
-- За TLS-терминатором или балансировщиком раскомментируйте блок `set_real_ip_from` / `real_ip_header` в `nginx/default.conf` и укажите CIDR прокси. Иначе у всех клиентов будет один общий лимит запросов.
+- CSP `default-src 'self'` without `unsafe-inline`, `frame-ancestors 'none'`. Also `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`.
+- Source maps are for local debugging only: the bundle does not refer to them and the Docker image removes them.
+- The build is served with gzip. API responses are not compressed: they contain tokens next to text typed by a person (protection against BREACH).
+- `index.html` is not cached; files with a hash in their name are cached for a year.
+- Behind a TLS terminator or a load balancer, uncomment the `set_real_ip_from` / `real_ip_header` block in `nginx/default.conf` and give the CIDR of the proxy. Otherwise all clients share one request limit.

@@ -1,137 +1,137 @@
-# Дизайн ZDUNO: «закрашенный кружок»
+# ZDUNO design: the filled circle
 
-Общий для приложения участника (`ZDUNO_client`) и панели организатора (`ZDUNO_server_client`). Файлы `src/styles/zduno.css` и `src/ui/{Logo,Mark,CodeBoxes,Field}.tsx` в двух репозиториях одинаковые: правка в одном переносится во второй.
+Shared by the participant app (`ZDUNO_client`) and the organizer panel (`ZDUNO_server_client`). The files `src/styles/zduno.css` and `src/ui/{Logo,Mark,CodeBoxes,Field}.tsx` are identical in both repositories: a change in one is carried over to the other.
 
-## Идея
+## The idea
 
-ZDUNO — квизы и проверочные тесты для компаний. Главное действие здесь одно: человек выбирает ответ и закрашивает кружок. Поэтому кружок — единственный повторяющийся мотив, а всё вокруг него тихое:
+ZDUNO is quizzes and knowledge checks for companies. There is one main action: a person picks an answer and fills in a circle. So the circle is the only recurring motif, and everything around it is quiet:
 
-- последняя буква логотипа;
-- вариант ответа;
-- символ кода;
-- статус квиза, отметка в таблице результатов, доля правильных ответов.
+- the last letter of the logo;
+- an answer option;
+- a character of the code;
+- the status of a quiz, a mark in the results table, the share of correct answers.
 
-Второе решение — цвет компании заполняет весь экран участника и проектор. Человек видит свою компанию, а не сервис.
+The second decision: the company colour fills the whole participant screen and the projector. People see their company, not the service.
 
-## Цвета
+## Colours
 
-| Токен                            | Светлая тема          | Чем служит                                                        |
-| -------------------------------- | --------------------- | ----------------------------------------------------------------- |
-| `ground` / `on-ground`           | `#FFC72C` / `#1F2742` | цвет компании и текст на нём; сам цвет компании текстом не бывает |
-| `page`, `surface`                | `#FFFFFF`             | страница и то, что на ней лежит                                   |
-| `ink`, `ink-soft`                | `#1F2742`, `#59617A`  | основной и второстепенный текст                                   |
-| `edge`                           | `#7C849B`             | граница поля и пустого кружка (≥ 3:1)                             |
-| `line`, `tint`                   | `#DDE0E8`, `#ECEEF4`  | разделители и подложки; границей поля не служат                   |
-| `highlight`                      | бледный цвет компании | куда смотреть сначала: самый трудный вопрос                       |
-| `mark` / `on-mark`               | `#1F2742` / `#FFFFFF` | закрашенный кружок и главная кнопка                               |
-| `correct`, `wrong`, `wrong-tint` | `#0B7A53`, `#B8291C`  | решение сервера и ошибки; больше нигде                            |
-| `correct-fill`, `wrong-fill`     | те же в обеих темах   | заливка под белым знаком                                          |
+| Token                            | Light theme             | What it is for                                                          |
+| -------------------------------- | ----------------------- | ----------------------------------------------------------------------- |
+| `ground` / `on-ground`           | `#FFC72C` / `#1F2742`   | the company colour and the text on it; the company colour is never text |
+| `page`, `surface`                | `#FFFFFF`               | the page and what lies on it                                            |
+| `ink`, `ink-soft`                | `#1F2742`, `#59617A`    | primary and secondary text                                              |
+| `edge`                           | `#7C849B`               | the border of a field and of an empty circle (≥ 3:1)                    |
+| `line`, `tint`                   | `#DDE0E8`, `#ECEEF4`    | dividers and backings; never the border of a field                      |
+| `highlight`                      | a pale company colour   | where to look first: the hardest question                               |
+| `mark` / `on-mark`               | `#1F2742` / `#FFFFFF`   | a filled circle and the primary button                                  |
+| `correct`, `wrong`, `wrong-tint` | `#0B7A53`, `#B8291C`    | the server's decision and errors; nowhere else                          |
+| `correct-fill`, `wrong-fill`     | the same in both themes | the fill under a white sign                                             |
 
-Верно и неверно никогда не различаются только цветом: рядом всегда галочка или крестик и слова.
+Correct and wrong never differ by colour alone: there is always a tick or a cross and words next to it.
 
-### Где работает цвет компании
+### Where the company colour is used
 
-- `.ground` — часть страницы на цвете компании (полоса живого квиза, превью телефона). Внутри всегда светлые токены, даже в тёмной теме.
-- `.stage` — экран целиком (участник, проектор, вход в панель). В светлой теме он цвета компании, в тёмной — тёмно-синий, а цвет компании остаётся в кружках и кнопках: ночью телефон не слепит.
-- Остальная панель белая. Цвет компании в ней отмечает текущий пункт меню, открытый вопрос и то, что идёт сейчас.
+- `.ground` is a part of a page on the company colour (the band of a live quiz, the phone preview). Inside it the tokens are always the light ones, even in the dark theme.
+- `.stage` is a whole screen (participant, projector, sign-in to the panel). In the light theme it has the company colour; in the dark theme it is dark blue and the company colour stays in the circles and buttons, so a phone does not dazzle at night.
+- The rest of the panel is white. There the company colour marks the current menu item, the open question and whatever is live now.
 
-### Темы компаний
+### Company themes
 
-Владелец выбирает цвет в панели, сервер хранит его у компании, фронтенды ставят `data-theme` на `<html>`. Значения в API остались прежними.
+The owner picks a colour in the panel, the server keeps it with the company, and the front-ends set `data-theme` on `<html>`. The values in the API have stayed as they were.
 
-| Значение в API | Название в панели | Цвет      |
-| -------------- | ----------------- | --------- |
-| `form`         | Yellow            | `#FFC72C` |
-| `ink`          | Sky               | `#7CC8FF` |
-| `plum`         | Lilac             | `#C9B5FF` |
-| `slate`        | Grey              | `#C3CDDD` |
-| `teal`         | Mint              | `#6FDDB0` |
+| Value in the API | Name in the panel | Colour    |
+| ---------------- | ----------------- | --------- |
+| `form`           | Yellow            | `#FFC72C` |
+| `ink`            | Sky               | `#7CC8FF` |
+| `plum`           | Lilac             | `#C9B5FF` |
+| `slate`          | Grey              | `#C3CDDD` |
+| `teal`           | Mint              | `#6FDDB0` |
 
-Меняются только `--color-ground` и `--color-highlight`. Каждый цвет держит не меньше 7:1 с текстом на нём. Произвольный цвет компании пока не принимаем: его контраст никто не проверил. Новый цвет — сначала `docs/contrast.mjs`, потом строка здесь и блок в `zduno.css`. Inline-стили для темы не нужны, CSP остаётся строгим.
+Only `--color-ground` and `--color-highlight` change. Every colour keeps at least 7:1 with the text on it. An arbitrary company colour is not accepted yet: nobody has checked its contrast. For a new colour, run `docs/contrast.mjs` first, then add a row here and a block to `zduno.css`. A theme needs no inline styles, so the CSP stays strict.
 
-## Тёмная тема
+## Dark theme
 
-Страница `#141A2E`, поверхности `#232B47`, закрашенные кружки и главные кнопки — цвета компании. По умолчанию следует настройке устройства; в панели можно выбрать System, Light или Dark (Account), выбор ставит `data-mode` на `<html>`.
+The page is `#141A2E`, surfaces are `#232B47`, filled circles and primary buttons take the company colour. By default it follows the device setting; in the panel one can choose System, Light or Dark (Account), and the choice sets `data-mode` on `<html>`.
 
-- Тёмные токены записаны один раз: `@custom-variant dark` в `zduno.css` срабатывает и по настройке устройства, и по `data-mode="dark"`.
-- На бумаге всегда светлые цвета: тёмный вариант действует только для `screen`.
-- Цвета — только через токены (`bg-page`, `text-ink`, `border-line`…). Жёсткий `#fff` или `black` в разметке сломает тёмную тему. Исключения — боковое меню панели и полоса проектора: они тёмные всегда.
-- QR-код всегда тёмный на белом: камера телефона не читает инвертированный код.
+- The dark tokens are written once: `@custom-variant dark` in `zduno.css` responds both to the device setting and to `data-mode="dark"`.
+- Paper always gets the light colours: the dark variant applies to `screen` only.
+- Colours only through tokens (`bg-page`, `text-ink`, `border-line`…). A hard-coded `#fff` or `black` in the markup breaks the dark theme. The exceptions are the panel's side menu and the projector strip: they are always dark.
+- A QR code is always dark on white: phone cameras cannot read an inverted code.
 
-## Шрифт
+## Typeface
 
-Один: **Rubik Variable** (`@fontsource-variable/rubik`, кириллица есть). Его скруглённые углы повторяют кружок. Различие делают размер и вес, а не второй шрифт.
+One: **Rubik Variable** (`@fontsource-variable/rubik`, Cyrillic included). Its rounded corners echo the circle. Differences come from size and weight, not from a second typeface.
 
-| Токен          | Размер                      | Где                                       |
-| -------------- | --------------------------- | ----------------------------------------- |
-| `text-small`   | 0,875 rem                   | подписи, подсказки, второстепенные строки |
-| `text-label`   | 1 rem                       | `.label`                                  |
-| `text-heading` | 1,5 rem                     | заголовок раздела (h2)                    |
-| `text-title`   | clamp(2,125 rem … 2,75 rem) | `h1`, вес 700                             |
-| `text-score`   | 3,25 rem                    | итоговый балл                             |
+| Token          | Size                        | Where                            |
+| -------------- | --------------------------- | -------------------------------- |
+| `text-small`   | 0.875 rem                   | captions, hints, secondary lines |
+| `text-label`   | 1 rem                       | `.label`                         |
+| `text-heading` | 1.5 rem                     | section heading (h2)             |
+| `text-title`   | clamp(2.125 rem … 2.75 rem) | `h1`, weight 700                 |
+| `text-score`   | 3.25 rem                    | the final score                  |
 
-Регистр везде обычный, предложением. Прописных подписей, моноширинного «технического» текста и цепочек через «·» нет: части строки разделяет запятая. Цифры, которые сравнивают или которые меняются, — `tabular`.
+Sentence case everywhere. No all-caps labels, no monospaced "technical" text and no chains joined with "·": parts of a line are separated by a comma. Numbers that are compared or that change are `tabular`.
 
-## Формы и их смысл
+## Shapes and what they mean
 
-- **Круг** — один ответ из нескольких. **Скруглённый квадрат** (`data-shape='square'`) — можно отметить несколько.
-- **Закрашенный** — выбрано. В редакторе организатора закрашенный кружок означает правильный ответ.
-- **Пунктирный** — ещё ничего нет: черновик, вопрос без ответа.
-- **С крестиком** — неверный ответ.
-- Кнопки и поля — «таблетки», крупные блоки скруглены на 1,5–1,75 rem. Теней нет.
+- **A circle** is one answer out of several. **A rounded square** (`data-shape='square'`) means several can be marked.
+- **Filled** is chosen. In the organizer's editor a filled circle means the correct answer.
+- **Dashed** is nothing there yet: a draft, a question without an answer.
+- **With a cross** is a wrong answer.
+- Buttons and fields are pills, large blocks have corners of 1.5–1.75 rem. There are no shadows.
 
-## Классы
+## Classes
 
-Все классы — в `src/styles/zduno.css`; одноразовых цветов и теней в разметке не заводим.
+All classes live in `src/styles/zduno.css`; the markup gets no one-off colours or shadows.
 
-| Класс                                                     | Что это                                                                                 |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `.ground`, `.stage`                                       | часть страницы и целый экран на цвете компании                                          |
-| `.card`                                                   | поверхность с тонкой рамкой: диалог, список                                             |
-| `.label`, `.caption`                                      | подпись поля; имя факта или мелкая строка                                               |
-| `.table-head`                                             | строка заголовков таблицы                                                               |
-| `.input`, `.input-big`                                    | поле; поле, ради которого существует экран                                              |
-| `.btn` + `-primary` / `-secondary` / `-quiet` / `-danger` | кнопки; `-big` — главная кнопка экрана телефона. Неактивная главная — контур, не плашка |
-| `.bubble`                                                 | кружок варианта (`data-marked`, `data-shape='square'`)                                  |
-| `.code`                                                   | шесть кружков кода (`data-line` — в один ряд; `data-filled`, `data-active` у символов)  |
-| `.notice`, `.notice[data-tone='error']`                   | сообщение и ошибка                                                                      |
-| `.q-num`                                                  | номер вопроса                                                                           |
+| Class                                                     | What it is                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `.ground`, `.stage`                                       | a part of a page and a whole screen on the company colour                                               |
+| `.card`                                                   | a surface with a thin border: a dialog, a list                                                          |
+| `.label`, `.caption`                                      | the label of a field; the name of a fact or a small line                                                |
+| `.table-head`                                             | the header row of a table                                                                               |
+| `.input`, `.input-big`                                    | a field; the field a screen exists for                                                                  |
+| `.btn` + `-primary` / `-secondary` / `-quiet` / `-danger` | buttons; `-big` is the main button of a phone screen. A disabled primary is an outline, not a grey slab |
+| `.bubble`                                                 | the circle of an option (`data-marked`, `data-shape='square'`)                                          |
+| `.code`                                                   | the six circles of a code (`data-line` for a single row; `data-filled`, `data-active` on characters)    |
+| `.notice`, `.notice[data-tone='error']`                   | a message and an error                                                                                  |
+| `.q-num`                                                  | the number of a question                                                                                |
 
-В панели ещё `src/styles/panel.css`: меню, полоса живого квиза (`.band`), фильтры (`.pill`, `.segments`), статус (`.status`), отметка в таблице (`.dot`), доля правильных (`.cell-scale`), список вопросов (`.question-link`). Проектор — `present.css`, печать — `print.css`. У участника — `sheet.css` и `result.css`.
+The panel also has `src/styles/panel.css`: the menu, the band of a live quiz (`.band`), filters (`.pill`, `.segments`), status (`.status`), a mark in the table (`.dot`), the share of correct answers (`.cell-scale`), the list of questions (`.question-link`). The projector is `present.css`, print is `print.css`. The participant app has `sheet.css` and `result.css`.
 
-## Экраны
+## Screens
 
-- **Участник видит один вопрос за раз.** Все вопросы остаются в странице (`hidden`), поэтому выбранное не теряется; номера сверху показывают, где ответ уже есть, и ведут к любому вопросу.
-- **Правильный ответ участнику не показываем никогда** — ни после ответа, ни в итоге. Он видит свой ответ и решение сервера. Ключ есть только у организатора.
-- **Редактор на широком экране** — список вопросов, один открытый вопрос и превью телефона (от 80 rem). На телефоне вопросы идут подряд, а Save и Publish стоят внизу экрана.
-- **Результаты** — колонка на вопрос, если экран не уже 72 rem и вопросов не больше 12; иначе ряд маленьких кружков. Самый трудный вопрос подсвечен.
+- **A participant sees one question at a time.** All questions stay in the page (`hidden`), so nothing chosen is lost; the numbers at the top show which questions have an answer and lead to any of them.
+- **A participant is never shown the correct answer**, neither after answering nor in the result. They see their own answer and the server's decision. Only the organizer has the key.
+- **The editor on a wide screen** is a list of questions, one open question and a phone preview (from 80 rem). On a phone the questions follow each other, and Save and Publish stay at the bottom of the screen.
+- **Results** have a column per question if the screen is at least 72 rem wide and there are no more than 12 questions; otherwise a row of small circles. The hardest question is highlighted.
 
-## Поля и ошибки
+## Fields and errors
 
-- Поле — это `Field` из `src/ui/Field.tsx`: подпись `.label` сверху, под полем подсказка или ошибка. `Field` сам связывает поле с текстом (`aria-describedby`) и ставит `aria-invalid`.
-- Ошибка пишется под полем цветом `wrong` и своими словами («Fill this in.», «Enter an email like name@company.com.»). Подсказки браузера не используем: формы с `noValidate`, проверка перед отправкой, фокус на первое поле с ошибкой. В панели это `useFormCheck()`.
-- Ошибка уходит, когда человек правит это поле, а не при каждом нажатии где-то ещё.
-- Пароль можно показать кнопкой Show рядом с полем (`PasswordInput` в панели).
-- Действие с последствиями — через `ConfirmDialog`: заголовок-вопрос, что будет, и кнопка с глаголом («Remove sheet», «Delete quiz»). Мелкое и обратимое до сохранения — сразу, но с «Undo» в сообщении.
-- Если нажатая кнопка переехала или пропала вместе со своим элементом, фокус переходит на понятное место рядом, а не в начало страницы.
-- Подсветка при наведении — только для мыши (`@media (hover: hover)`).
+- A field is `Field` from `src/ui/Field.tsx`: a `.label` above, a hint or an error below. `Field` itself connects the input with the text (`aria-describedby`) and sets `aria-invalid`.
+- An error is written under its field in the `wrong` colour and in our own words ("Fill this in.", "Enter an email like name@company.com."). Browser hints are not used: forms have `noValidate`, are checked before sending, and the first field with an error gets the focus. In the panel this is `useFormCheck()`.
+- An error goes away when the person edits that field, not on any keystroke elsewhere.
+- A password can be shown with the Show button next to the field (`PasswordInput` in the panel).
+- An action with consequences goes through `ConfirmDialog`: a question as the title, what will happen, and a button with a verb ("Remove sheet", "Delete quiz"). Something small that can be undone before saving happens at once, but with "Undo" in the message.
+- If the pressed button has moved or disappeared with its element, the focus goes to a sensible place nearby, not to the start of the page.
+- Hover highlighting is for a mouse only (`@media (hover: hover)`).
 
-## Движение
+## Motion
 
-Только в ответ на действие, один раз, не дольше 300 мс: кружок закрашивается из центра (200 мс), статус закрашивается при смене. Каретка в коде мигает несколько раз и остаётся видимой. Исключение — три кружка загрузки: они повторяются, пока ждём сервер. При `prefers-reduced-motion` всё сразу стоит в конечном виде.
+Only in response to an action, once, no longer than 300 ms: a circle fills from its centre (200 ms), a status fills when it changes. The caret in the code blinks a few times and stays visible. The exception is the three loading circles: they repeat while we wait for the server. With `prefers-reduced-motion` everything is in its final state at once.
 
-## Контраст
+## Contrast
 
-Проверяется скриптом: `node docs/contrast.mjs`. Он читает токены прямо из `zduno.css` и проверяет каждую пару в светлой и тёмной теме, на странице, на `.ground` и на `.stage` для всех пяти цветов.
+Checked by a script: `node docs/contrast.mjs`. It reads the tokens straight from `zduno.css` and checks every pair in the light and the dark theme, on the page, on `.ground` and on `.stage`, for all five colours.
 
-- Текст — не меньше 4,5:1, `on-ground` на цвете компании — не меньше 7:1.
-- Границы полей и пустых кружков — не меньше 3:1 (WCAG 1.4.11).
-- Фокус — сплошная рамка 3 px цветом `ink`. Заголовок, который получает фокус только из кода (`tabindex="-1"`), обводится пунктиром.
+- Text has at least 4.5:1, `on-ground` on the company colour at least 7:1.
+- Borders of fields and empty circles have at least 3:1 (WCAG 1.4.11).
+- Focus is a solid 3 px outline in `ink`. A heading that is focused only from code (`tabindex="-1"`) gets a dotted one.
 
-## Тексты
+## Copy
 
-Пишем глаголом и тем, что произойдёт: «Mark answer», «Publish», «Download CSV». Ошибка говорит, что случилось и что делать, без извинений. Пустой экран предлагает действие. Интерфейс на английском.
+We write with a verb and with what is going to happen: "Mark answer", "Publish", "Download CSV". An error says what happened and what to do, without apologies. An empty screen suggests an action. The interface is in English.
 
-## Что сознательно не делаем
+## What we deliberately do not do
 
-Имитацию бумаги (линейки, штампы, рукописные пометки), набор одинаковых карточек с серой тенью, градиенты, подписи прописными над каждым заголовком, моноширинные подписи, стрелки «→» в кнопках, вторую «фирменную» краску рядом с цветом компании.
+Imitation of paper (ruled lines, stamps, handwritten marks), a set of identical cards with a grey shadow, gradients, all-caps labels above every heading, monospaced captions, "→" arrows in buttons, a second "brand" colour next to the company's.

@@ -3,7 +3,7 @@
 export type QuestionType = 'single' | 'multiple' | 'text';
 
 /**
- * The ink the company prints its sheets in (DESIGN.md, «Темы компаний»). Older servers do not
+ * The ink the company prints its sheets in (DESIGN.md, "Company themes"). Older servers do not
  * send it: a missing or unknown value means the default yellow.
  */
 export type Theme = 'form' | 'ink' | 'plum' | 'slate' | 'teal';
