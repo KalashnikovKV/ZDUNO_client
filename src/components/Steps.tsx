@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export interface Step {
+interface Step {
   id: string;
   /** Marked or saved; chosen but not marked yet; or not answered. */
   state: 'done' | 'draft' | 'open';

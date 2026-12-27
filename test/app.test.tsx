@@ -110,6 +110,19 @@ describe('a quiz with a pass mark', () => {
     if (passed) expect(again).not.toBeInTheDocument();
     else expect(again).toHaveAttribute('href', '/q/AB3X9K');
   });
+
+  it('does not offer a closed quiz again', async () => {
+    const done = sheet({ finished: true, endedBy: 'handed_in', score: 1, passPercent: 80, passed: false });
+    done.finishedAt = done.startedAt;
+    done.quiz = { ...done.quiz, closed: true };
+    saveAttempt({ attemptId: done.id, token: 'token', code: 'AB3X9K', name: 'Pat' });
+    mockApi({ [`GET /api/public/attempts/${done.id}`]: () => json(200, done) });
+    renderAt(`/a/${done.id}`);
+    expect(await screen.findByRole('heading', { name: 'Not passed' })).toBeInTheDocument();
+    expect(screen.getByText('The pass mark is 80% of the points.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Start again' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Join another quiz' })).toHaveClass('btn-primary');
+  });
 });
 
 describe('why a sheet ended', () => {

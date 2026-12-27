@@ -16,7 +16,7 @@ export function spoken(seconds: number): string {
 }
 
 /** The server's deadline and clock, and when this device received them. */
-export interface ServerClock {
+interface ServerClock {
   deadlineAt: string;
   serverTime: string;
   /** Date.now() when the response arrived. */

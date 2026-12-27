@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { errorStatus, lostConnection, sheetErrorMessage, useDeleteAttemptMutation } from '../api/quizApi';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 /** What became of the sheet: erased just now, or the server no longer had it (404). */
 export type DeleteOutcome = 'deleted' | 'gone';

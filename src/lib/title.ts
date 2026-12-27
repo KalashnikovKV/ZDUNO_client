@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
 
-export const SUFFIX = 'ZDUNO';
-
 /**
  * Sets the browser tab title while the calling screen is mounted and puts the previous one back
  * on unmount (or when the title changes). `undefined` leaves the title alone, so a screen can

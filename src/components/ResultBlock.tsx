@@ -1,4 +1,4 @@
-import type { Attempt } from '../api/quizApi';
+import { canStartAgain, type Attempt } from '../api/quizApi';
 import { verdictFor } from '../lib/grade';
 import { spoken } from '../lib/time';
 import { Mark } from '../ui/Mark';
@@ -103,7 +103,7 @@ export function ResultBlock({ attempt }: { attempt: Attempt }) {
       {attempt.passPercent === null ? null : (
         <p className="mt-3">
           The pass mark is {attempt.passPercent}% of the points.
-          {attempt.passed === false ? ' You can take the quiz again.' : ''}
+          {canStartAgain(attempt) ? ' You can take the quiz again.' : ''}
         </p>
       )}
       <p className="mt-3">
