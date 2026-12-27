@@ -10,12 +10,14 @@
 Ввести код, ответить на вопросы, увидеть результат.<br>
 С телефона и без регистрации.
 
+**[Открыть демо](https://kalashnikovkv.github.io/ZDUNO_client/)** · три квиза на выдуманных данных, без сервера
+
 [![CI](https://github.com/KalashnikovKV/ZDUNO_client/actions/workflows/ci.yml/badge.svg)](https://github.com/KalashnikovKV/ZDUNO_client/actions/workflows/ci.yml)
 ![React 19](https://img.shields.io/badge/React-19-1F2742?logo=react&logoColor=white)
 ![RTK Query](https://img.shields.io/badge/RTK_Query-2.17-1F2742?logo=redux&logoColor=white)
 ![Vite 8](https://img.shields.io/badge/Vite-8-1F2742?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind-4-1F2742?logo=tailwindcss&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-148_passing-0B7A53)
+![Tests](https://img.shields.io/badge/tests-156_passing-0B7A53)
 ![npm audit](https://img.shields.io/badge/npm_audit-0_vulnerabilities-0B7A53)
 
 [Возможности](#возможности) · [Запуск](#запуск) · [Дизайн](#дизайн-закрашенный-кружок) · [Безопасность](#безопасность) · [Разработка](#разработка)
@@ -95,7 +97,7 @@ npm run dev          # http://localhost:5173, /api проксируется на
 
 ## Безопасность
 
-- **Правильных ответов здесь нет.** Проверяет только сервер. Он же решает, показать ли балл и отметки.
+- **Правильных ответов в приложении нет.** Проверяет только сервер. Он же решает, показать ли балл и отметки. Ключи есть лишь у выдуманных квизов из `demo/`, в обычную сборку эта папка не входит.
 - **Токен листа** живёт в этом браузере и уходит в заголовке `X-Attempt-Token`. На сервере хранится только его хеш.
 - **Строгий CSP:** `default-src 'self'`, без `unsafe-inline`, внешних шрифтов и CDN.
 - **Один адрес:** nginx проксирует `/api/` на сервер, CORS не нужен.
@@ -105,12 +107,14 @@ npm run dev          # http://localhost:5173, /api проксируется на
 
 ## Разработка
 
-| Команда                              | Что делает                                          |
-| ------------------------------------ | --------------------------------------------------- |
-| `npm test`                           | 149 тестов: сценарии на замоканном API и юнит-тесты |
-| `npm run lint` · `npm run typecheck` | ESLint, TypeScript                                  |
-| `npm run format`                     | проверка Prettier                                   |
-| `npm run build`                      | сборка в `dist/`                                    |
+| Команда                              | Что делает                                              |
+| ------------------------------------ | ------------------------------------------------------- |
+| `npm test`                           | 156 тестов: сценарии на замоканном API и юнит-тесты     |
+| `npm run lint` · `npm run typecheck` | ESLint, TypeScript                                      |
+| `npm run format`                     | проверка Prettier                                       |
+| `npm run build`                      | сборка в `dist/`                                        |
+| `npm run demo`                       | демо без сервера: <http://localhost:5173/ZDUNO_client/> |
+| `npm run build:demo`                 | сборка демо в `dist-demo/`                              |
 
 <details>
 <summary><b>Структура кода</b></summary>
@@ -129,6 +133,7 @@ src/
 ├── api/          quizApi.ts — RTK Query к /api/public/*, types.ts — форматы, errors.ts — ошибки
 ├── ui/           Logo, Mark, CodeBoxes, Field, ConfirmDialog — общие с панелью
 └── styles/       zduno.css — токены и классы дизайн-системы, sheet.css, result.css
+demo/             демо для GitHub Pages: свой вход, замена сервера в странице, три квиза
 nginx/            конфиг и заголовки безопасности для образа
 test/             сценарии, режимы оценок, автосохранение, отказы сервера, удаление листа
 ```

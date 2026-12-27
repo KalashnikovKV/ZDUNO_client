@@ -12,6 +12,8 @@ npm run dev        # http://localhost:5173, /api проксируется на 1
 npm test           # vitest + Testing Library, API замокан в test/api-mock.ts
 npm run lint && npm run typecheck && npm run format
 npm run build      # tsc -b && vite build → dist/
+npm run demo       # демо без сервера: http://localhost:5173/ZDUNO_client/
+npm run build:demo # демо для GitHub Pages → dist-demo/
 ```
 
 Перед тем как сказать «готово», прогоняй `npm run lint && npm run typecheck && npm test && npm run format`. Для изменений, которые видно на экране, ещё скилл `zduno-ui-review`.
@@ -39,10 +41,12 @@ API должен быть запущен отдельно (`npm run dev` в `../
 - «Start again» и «You can take the quiz again» — только через `canStartAgain()` из `lib/sheet.ts` (там же `savesAsYouGo()` и `toggleOption()`): сервер присылает `quiz.closed`, закрытый квиз заново не начать. Старый сервер без этого поля — как раньше, предлагаем.
 - Тексты ошибок — слова сервера (`errorMessage`), в том числе для 429 (какой лимит и сколько ждать) и `409 quiz_full` (у квиза уже 5000 листов). Ошибку конкретного поля (`details` у 400 `validation_error`) достаёт `fieldError`. Тексты API для тестов собраны в `test/api-mock.ts` (`API`).
 - `src/ui/`, `src/styles/zduno.css` — общая с панелью дизайн-система, см. `DESIGN.md`.
+- `demo/` — демо для GitHub Pages (https://kalashnikovkv.github.io/ZDUNO_client/): `vite --mode demo` берёт вход `demo/main.tsx` вместо `src/main.tsx`. Экраны и запросы те же, но `window.fetch` отвечает `demo/server.ts` — замена `/api/public/*` в самой странице, листы в `sessionStorage`. `demo/quizzes.ts` — три выдуманных квиза, по одному на режим оценок. Поменялся формат или слова API — поправь и `demo/server.ts`. Выкладывает job `pages` в CI: только из `main`, после тестов и образа. Pages не шлёт наших заголовков и не знает маршрутов, поэтому CSP лежит в `<meta>`, а `404.html` — копия `index.html` (плагин `demoSite` в `vite.config.ts`).
 - `nginx/`, `Dockerfile` — production-сборка: статика плюс прокси `/api/` на контейнер `api`, строгий CSP. Базовые образы (`node`, `nginx-unprivileged`, синтаксис Dockerfile) закреплены по digest мультиархитектурного индекса; как обновить — в комментарии в начале `Dockerfile`, менять вместе с другим фронтендом и API.
 
 ## Правила
 
+- **`src/` не импортирует `demo/`.** Там лежат ответы демо-квизов, и сборка публичная. Вопросы настоящих квизов и встроенных шаблонов API туда не копируй. Первое проверяет `test/demo.test.ts`.
 - **Клиент ничего не проверяет сам.** Правильных ответов здесь нет и быть не должно: участнику их не показываем и после сдачи (решение владельца от 2026-12-25). Баллы, «верно/неверно», «сдал / не сдал», дедлайн, «ответ уже дан» и что из оценок показать (`marks`) приходят от сервера. Не добавляй их вычисление на клиенте даже «для скорости».
 - **Только один origin.** Запросы идут на относительный `/api/`, без абсолютных адресов API и без `credentials: 'include'`. CSP в `nginx/security-headers.conf` (`connect-src 'self'`) иначе их заблокирует.
 - **CSP без `unsafe-inline`.** Не добавляй `<script>`/`<style>` в `index.html`, inline-обработчики и сторонние CDN. Шрифты — из `@fontsource*`, они собираются в `dist/assets`.
