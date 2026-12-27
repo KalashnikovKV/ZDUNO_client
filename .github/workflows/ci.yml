@@ -32,6 +32,12 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=moderate
+      - run: npm run build:demo
+      - name: Keep the demo for the pages job
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist-demo
 
   image:
     name: Docker image
@@ -42,3 +48,20 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --tag zduno-web:ci .
+
+  # The demo on made-up data (demo/), only from main and only after everything above has passed.
+  pages:
+    name: Demo on GitHub Pages
+    needs: [check, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
